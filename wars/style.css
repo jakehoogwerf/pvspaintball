@@ -644,3 +644,53 @@ body.play #stage {
     white-space: nowrap;
   }
 }
+/* Sandbox team switcher: a chunky two-way toggle in each team's colour */
+.teams {
+  display: inline-flex;
+  padding: 4px;
+  gap: 4px;
+  border-radius: 12px;
+  background: #14152c;
+  border: 1px solid #ffffff1c;
+}
+.teams button {
+  padding: 7px 14px;
+  font-size: 13px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  background: none;
+  box-shadow: none;
+  border-color: transparent;
+  color: var(--muted);
+}
+.teams .on.blue {
+  background: var(--sky);
+  color: #08243d;
+  box-shadow: 0 3px 0 #1d6fa8;
+}
+.teams .on.red {
+  background: var(--red);
+  color: #3b0814;
+  box-shadow: 0 3px 0 #a52f48;
+}
+.dock .tab.on {
+  background: #fffaf0;
+  color: var(--ink);
+  box-shadow: 0 3px 0 #8d8fb9;
+}
+.dock sup {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 5px 2px;
+  border-radius: 5px;
+  background: var(--mint);
+  color: #0f3a2b;
+  font-size: 9px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  vertical-align: 2px;
+  transform: rotate(-4deg);
+}
+.action p {
+  max-width: 52ch;
+}

@@ -57,3 +57,24 @@ console.log(battle(s, [a, a], false).result);
 console.timeEnd("large");
 assert.throws(() => valid({ ...a, list: [...a.list, a.list[0]] }, s, 0));
 assert.throws(() => custom({ r: 77 }));
+import { newUnits } from "./engine.js";
+// Every new unit fights, uses its signature move and leaves finite replay frames.
+for (let n = newUnits; n < units.length; n++) {
+  let st = state(0, n % 15, 3000),
+    list = [[n, 6, 0, 0], [n, 6, 3, 0], [0, 5, -2, 0]],
+    foe = [[1, 6, 0, 0], [5, 6, 2, 0], [8, 10, 0, 0], [9, 10, 3, 0]];
+  let r = battle(st, [valid({ list, power: 0, at: 5, perk: 0 }, st, 0), valid({ list: foe, power: 0, at: 5, perk: 0 }, st, 1)]);
+  assert.ok(r.frames.flat().every((row) => row.length === 9 && row.every(Number.isFinite)), units[n].name);
+  assert.ok(r.all.filter((a) => a.r >= 16).some((a) => a.damage > 0), units[n].name + " dealt no damage");
+}
+console.log(units.length - newUnits, "new units checked");
+import { newMaps } from "./engine.js";
+// Every hazard map runs to a result with finite frames.
+for (let m = newMaps; m < maps.length; m++) {
+  let st = state(0, m, 3000),
+    list = Array.from({ length: 12 }, (_, j) => [[0, 4, 5, 70, 76, 81][j % 6], 5 + (j % 3), j - 6, 0]);
+  let r = battle(st, [0, 1].map((i) => valid({ list, power: 0, at: 5, perk: 0 }, st, i)));
+  assert.ok(r.frames.flat().every((row) => row.every(Number.isFinite)), maps[m]);
+  assert.ok(r.result.tick > 0, maps[m]);
+}
+console.log(maps.length - newMaps, "hazard maps checked");

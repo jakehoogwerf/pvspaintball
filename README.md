@@ -11,6 +11,44 @@ A silent 3D auto battler for two teachers. Use Chrome or Edge with WebGL 2. Try 
 
 Skirmish and Siege support rematches. League is first to three wins. Conquest assigns the next contested district automatically. Own 13 of 24 districts or lead after 24 rounds. Online results and campaigns persist in Supabase. Drafts, saved squads and your custom recruit are local to this browser. Solo series end when you leave.
 
+## Sandbox update · Warband and Science Fair
+
+**Solo sandbox** now works like a proper battle sandbox. Use the Blue / Red switch to place both armies yourself, or leave Red empty and Coach Byte fills it. Copy blue → red sets up a mirror match. Armies carry over between sandbox rounds.
+
+Eight new units bring six new behaviours:
+
+| Unit | Faction | Behaviour |
+| --- | --- | --- |
+| Ninja | Warband | Leaps onto back-line enemies 2.5–7 m away and slams on landing |
+| Berserker | Warband | Spins to hit every enemy within reach |
+| Jousting Knight | Warband | Charges from range, trampling and launching targets |
+| Trebuchet | Warband | Lobs slow area shells from 10 m |
+| Volcano Kid | Science Fair | Sprints in and explodes |
+| Tesla Teacher | Science Fair | Zaps a target and chains to two more |
+| Ride-on Mower | Science Fair | Charges and tramples |
+| Balloon Launcher | Science Fair | Lobs water balloons from 10 m |
+
+Replays have a new animation rig. Units face where they are heading, run with arm swing, swing their weapons, get knocked into the air, ragdoll when they fall and stay on the field as bodies. Explosions, lightning, leap slams and charges have their own effects and shake the camera.
+
+### Mythic, Playground and hazard maps
+
+| Unit | Faction | Special power |
+| --- | --- | --- |
+| Frost Witch | Mythic | Ice bolts slow targets for 4.5 s |
+| Bubble Monk | Mythic | Shields up to three nearby allies |
+| Blink Imp | Mythic | Teleports behind the frailest enemy, backstabs, then vanishes briefly |
+| Stone Giant | Mythic | Ground stomp knocks back and stuns |
+| Yo-yo Kid | Playground | Yanks enemies towards your lines |
+| Sugar Rush Kid | Playground | Rages below half health |
+| Stink Bomber | Playground | Leaves poison clouds |
+| Hall Monitor | Playground | Whistle stuns groups of enemies |
+
+Seven new maps change how battles play out: **Frozen Lake** (slippery ice), **Lava Crater** (burning pools), **Muddy Oval** (slowing mud and rain), **Cliffside Bridge** (bottomless drops and gusting wind), **Thunder Plains** (telegraphed lightning strikes), **Jungle Ruins** (pillars, mud and high ground) and **Moon Base** (low gravity sends everything flying). Each has its own sky, lighting, props and weather. The map picker lists each map's hazards.
+
+Every model now has more detail: smoother heads and bodies, rounded limbs, faces with brows and noses, armour, capes, boots, more detailed weapons, mounts and siege engines, and layered trees and rough boulders. Laptop mode swaps in lighter shapes for older machines.
+
+The new units and maps are available in sandbox and online rooms. Keep pd-battles and the browser bundle on the same engine version. Battles that use only the original units and maps simulate exactly as before, and Conquest still cycles through the original 15 maps, so old replays and campaigns are unaffected.
+
 ## Simulator development
 
 Use the build dependencies described below and run sh build.sh for both bundles. Run node wars/test.js for deterministic simulation tests. Serve this folder over localhost for development. The existing Supabase account schema and pd_play RPC are prerequisites. Apply wars/schema.sql and deploy wars/index.ts with wars/engine.js together as pd-battles with JWT verification enabled. Only public client credentials belong in the browser. Keep the service role in the function environment. Replays regenerate from locked armies, so preserve the engine version when changing rules for old matches.
