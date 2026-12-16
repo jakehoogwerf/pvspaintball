@@ -1,3 +1,4 @@
+import { edge } from "./engine.js";
 import * as T from "three";
 import { terrain, elevation, units, spec } from "./engine.js";
 const canvas = document.querySelector("canvas"),
@@ -398,8 +399,13 @@ export function ground(id, stage, team = 0, game = 0, wreck = [], broken = []) {
   focus = [0, 0];
   land.clear();
   let p = land.put,
-    g = grass[id];
-  for (let j = 0; j < 15; j++)
+    g =
+      grass[id] ??
+      [
+        0x91ce66, 0xafbacc, 0xd5a373, 0x8990af, 0xffdc92, 0xd29068, 0x65b56e,
+        0xe4a159, 0x76ae68, 0x875fea, 0xb1b9ce, 0x818898,
+      ][id - 22];
+  for (let j = id >= 22 ? -2 : 0; j < (id >= 22 ? 17 : 15); j++)
     for (let k = 0; k < 8; k++) {
       let x = j * 2 - 14,
         z = k * 2 - 7,
@@ -434,6 +440,13 @@ export function ground(id, stage, team = 0, game = 0, wreck = [], broken = []) {
   if (stage !== "home") {
     for (let o of arena.blocks) {
       if (wreck.some((e) => e.x === o.x && e.z === o.z)) continue;
+      if (stage === "play" && [23, 24, 25, 30, 32].includes(id)) {
+        p(0xebba84, o.x, 0.63, o.z, 1.3, 1.28, 0.45);
+        p(0x3e5069, o.x, 1.49, o.z, 1.56, 0.2, 0.56);
+        for (let d of [-1, 1])
+          p(0x87e3ff, o.x + d * 0.32, 0.89, o.z + 0.24, 0.5, 0.66, 0.08);
+        continue;
+      }
       if (stage === "play" && id === 0) {
         for (let k of [-1, 1])
           p(0x90552d, o.x + k * 0.46, 0.39, o.z, 0.14, 0.77, 0.17);
@@ -593,15 +606,41 @@ export function ground(id, stage, team = 0, game = 0, wreck = [], broken = []) {
         );
     }
     for (let z of [-6, 0, 6]) {
-      p(ink, i * 15, 1.3, z, 0.1, 3, 0.11);
-      p(i < 0 ? blue : red, i * 15 + 0.62, 2.39, z, 1.2, 0.78, 0.08);
-      p(gold, i * 15, 2.9, z, 0.14, 0.14, 0.14, 1);
+      p(ink, i * (edge(id) + 1), 1.3, z, 0.1, 3, 0.11);
+      p(
+        i < 0 ? blue : red,
+        i * (edge(id) + 1) + 0.62,
+        2.39,
+        z,
+        1.2,
+        0.78,
+        0.08,
+      );
+      p(gold, i * (edge(id) + 1), 2.9, z, 0.14, 0.14, 0.14, 1);
+    }
+  }
+  if (id >= 22) {
+    for (let x of [-11, -5, 5, 11]) {
+      if ([23, 24, 25, 27, 30, 32, 33].includes(id)) {
+        let h = id === 25 ? 6 : id === 30 ? 4 : 3;
+        p(id === 30 ? 0x94969c : 0xd9bca7, x, h / 2, -10, 5, h, 3);
+        p(0x503855, x, h, -10, 5.3, 0.3, 3.2);
+        for (let j = -2; j <= 2; j++)
+          for (let y = 0.7; y < h; y += 1.3)
+            p(0x6ccee2, x + j * 0.89, y, -8.47, 0.63, 0.89, 0.09);
+        if (id === 30)
+          for (let i = -2; i <= 2; i++)
+            p(0x868997, x + i, h + 0.4, -9, 0.61, 0.65, 0.66);
+      } else if (id === 22) {
+        p(gold, x, 1, -8, 1.45, 0.16, 4, 0, 0, 0, 0.46);
+        p(red, x, 1.14, -9, 0.21, 2.28, 0.22);
+      } else if (id === 26) tree(x, -9, 1.6, 20);
     }
   }
   if (stage === "deploy") {
     for (let i of [-1, 1])
       for (let z = -7; z <= 7; z++)
-        for (let x = 4; x <= 14; x++) {
+        for (let x = 4; x <= edge(id); x++) {
           let y = 0;
           p(
             i < 0 ? 0x397ea4 : 0xb85563,
@@ -1009,7 +1048,7 @@ function body(u, c, accent, pose, lift = 0) {
     walk = pose.seat ? 0 : Math.sin(pose.phase) * (pose.move ? 0.75 : 0),
     bob = pose.move && !pose.seat ? Math.abs(Math.sin(pose.phase)) * 0.06 : 0,
     breathe = Math.sin(pose.t * 0.004 + u.id) * 0.012,
-    head = 1.16 + bob + breathe + lift,
+    head = (u.build === 1 ? 1.34 : 1.16) + bob + breathe + lift,
     s = pose.swing,
     flail = pose.air > 0.15 ? Math.sin(pose.t * 0.04) * 0.9 : 0,
     stunned = pose.act & 8,
@@ -1208,6 +1247,47 @@ function body(u, c, accent, pose, lift = 0) {
     part(blush, i * 0.12, head - 0.09, 0.27, 0.07, 0.04, 0.03, 2);
   }
   part(shade(skin, 0.15, blush), 0, head - 0.04, 0.33, 0.06, 0.06, 0.06, 2);
+  if (u.gear === 1 || u.boss)
+    for (let j = 0; j < 4; j++)
+      part(
+        accent,
+        0,
+        0.83 - j * 0.18,
+        -0.27 - j * 0.06 + Math.sin(pose.t * 0.009 - j) * 0.055,
+        0.55 + j * 0.055,
+        0.23,
+        0.09,
+      );
+  if (u.gear === 2) part(accent, 0, 0.63, -0.33, 0.48, 0.58, 0.25, 8);
+  if (u.gear === 3)
+    for (let i of [-1, 1]) part(ink, i * 0.38, head, 0, 0.19, 0.29, 0.3, 2);
+  if (u.eyes)
+    for (let i of [-1, 1])
+      if (i === 1 || u.eyes !== 3)
+        part(
+          ink,
+          i * 0.142,
+          head + 0.035,
+          0.37,
+          0.12,
+          0.12,
+          0.025,
+          u.eyes === 2 ? 0 : 5,
+        );
+  if (u.hair)
+    for (let i = -2; i <= 2; i++)
+      part(
+        0x5c382b,
+        i * 0.112,
+        head + 0.25,
+        u.hair === 3 ? 0.27 : -0.19,
+        0.16,
+        0.27,
+        0.17,
+        u.hair === 1 ? 3 : 2,
+      );
+  if (u.build === 3) part(skin, 0, head, -0.14, 0.49, 0.44, 0.46, 2);
+  if (u.build === 2) part(c, 0, 0.68, 0, 0.76, 0.58, 0.48, 8);
   const style = roleHat[r] ?? (u.f === 16 ? u.look : u.f === 18 ? 4 : u.f % 4),
     bald = style === 6 || style === 9;
   if (!bald) part(c, 0, head + 0.19, -0.035, 0.406, 0.288, 0.36, 2);
@@ -1541,10 +1621,47 @@ function actor(u, x, y, z, o) {
     accent = o.corpse
       ? shade(accents[u.f] ?? gold, 0.45)
       : (accents[u.f] ?? gold);
+  if (u.tint && !o.flash) c = [c, 0xff8b22, 0x93ed43, 0xbf74ff][u.tint];
+  if (u.squad) accent = [accent, gold, 0x4ff0bb, 0xbe67ff][u.squad];
+  if (u.veteran >= 3) accent = gold;
+  if (u.gait === 1) y += Math.abs(Math.sin(o.phase || 0)) * 0.22;
+  if (u.gait === 2) o.roll = Math.sin(o.phase || 0) * 0.31;
+  if (u.gait === 3) {
+    y += 0.28;
+    o.move = false;
+  }
+  if (u.boss && active === "play" && !o.corpse) {
+    let q = Math.max(0, 1 - (o.t / 100 - u.born) / 10);
+    y += q * q * 4;
+    o.yaw += q * 6.28;
+  }
   if (!o.flash && act & 16) c = shade(c, 0.55, ice);
   if (!o.flash && act & 4)
     c = shade(c, 0.3 + 0.2 * Math.sin((o.t ?? 0) * 0.02), 0xff2a2a);
   frame(x, y, z, o.yaw ?? 0, o.pitch ?? 0, o.roll ?? 0, k);
+  if (u.leader || u.boss || u.veteran >= 3)
+    part(gold, 0, 2, 0, 0.34, 0.34, 0.34, 1, 0, (o.t || 0) * 0.004);
+  if (u.squad) part(accent, 0, 1.92, 0, 0.26, 0.24, 0.26, 1);
+  if (quality < 0.5 && !u.boss && u.f !== 16 && u.speed) {
+    part(c, 0, 0.57, 0, 0.56, 0.82, 0.49);
+    part(cream, 0, 1.13, 0, 0.6, 0.55, 0.6);
+    part(accent, 0, 1.43, 0, 0.67, 0.17, 0.65);
+    for (let d of [-1, 1]) {
+      part(ink, d * 0.14, 1.17, 0.32, 0.08, 0.12, 0.04);
+      part(
+        c,
+        d * 0.34,
+        0.62,
+        0,
+        0.17,
+        0.54,
+        0.18,
+        0,
+        d * Math.sin(o.phase || 0) * 0.6,
+      );
+    }
+    if (!o.show) return;
+  }
   const pose = {
     phase: o.phase ?? 0,
     move: !!o.move,
@@ -1555,7 +1672,45 @@ function actor(u, x, y, z, o) {
     t: o.t ?? 0,
     seat: false,
   };
-  if (u.r >= 8 && u.r < 16) structure(u, c, pose);
+  if (u.boss === 5) {
+    part(gold, 0, 0.62, 0, 1.2, 0.92, 2.34, 8);
+    part(c, 0, 1.15, -0.15, 1.18, 0.52, 1.95, 8);
+    for (let j = -1; j <= 1; j++)
+      part(ink, 0, 1.12, j * 0.52 - 0.12, 1.21, 0.36, 0.4);
+    for (let d of [-1, 1]) {
+      part(white, d * 0.26, 0.83, 1.18, 0.18, 0.17, 0.08, 2);
+      for (let v of [-1, 1])
+        part(ink, d * 0.59, 0.25, v * 0.74, 0.32, 0.21, 0.32, 4, 0, 0, 1.57);
+    }
+  } else if (u.boss === 6) {
+    part(white, 0, 0.79, 0, 0.62, 0.62, 0.64, 2);
+    part(cream, 0, 1.34, 0.25, 0.4, 0.45, 0.4, 2);
+    part(red, 0, 1.78, 0.19, 0.12, 0.24, 0.27, 2);
+    part(gold, 0, 1.26, 0.68, 0.18, 0.35, 0.17, 3, 1.57);
+    for (let d of [-1, 1]) {
+      part(ink, d * 0.19, 1.42, 0.58, 0.055, 0.08, 0.05, 2);
+      part(
+        c,
+        d * 0.54,
+        0.86,
+        0,
+        0.2,
+        0.4,
+        0.4,
+        2,
+        0,
+        0,
+        d * Math.sin(pose.t * 0.01),
+      );
+      part(gold, d * 0.2, 0.24, 0, 0.1, 0.46, 0.13);
+    }
+  } else if (u.boss === 3) {
+    part(cream, 0, 0.77, 0, 1.12, 1.31, 0.89, 8);
+    part(c, 0, 1.47, 0, 1.2, 0.18, 0.96, 8);
+    part(ink, 0, 0.87, 0.46, 0.88, 0.22, 0.06);
+    part(white, 0, 0.86, 0.62 + pose.swing * 0.31, 0.76, 0.04, 0.45);
+    part(0x76f58a, 0.34, 1.17, 0.47, 0.1, 0.1, 0.03);
+  } else if (u.r >= 8 && u.r < 16) structure(u, c, pose);
   else if (u.r === 18) siege(u, c, accent, pose);
   else if (u.r === 17) {
     let seat = mount(u, c, accent, pose);
@@ -1621,7 +1776,10 @@ function fit() {
   let width =
       (active === "home"
         ? Math.max(10, (7 * w) / h)
-        : Math.max(33, ((active === "deploy" ? 17 : 19) * w) / h)) / zoom,
+        : Math.max(
+            edge(theme) * 2 + 5,
+            ((active === "deploy" ? 17 : 19) * w) / h,
+          )) / zoom,
     half = (width * h) / w / 2;
   camera.left = -width / 2;
   camera.right = width / 2;
@@ -2174,7 +2332,203 @@ function weather(t) {
 }
 let damageKey = "",
   lighting = -1;
+function extras13(f, t) {
+  let p = folk.put,
+    j = theme - 22;
+  if (mode === 5 || mode === 13) {
+    let r = mode === 5 ? 3 : Math.max(1, 17 - t * 0.04);
+    for (let i = 0; i < 72; i++) {
+      let x = r * Math.cos((i * Math.PI) / 36),
+        z = r * Math.sin((i * Math.PI) / 36);
+      p(
+        mode === 5 ? gold : 0xff4b42,
+        x,
+        elevation(theme, x, z) + 0.1,
+        z,
+        0.18,
+        0.15,
+        0.18,
+        1,
+      );
+    }
+  }
+  if (mode === 10)
+    for (let { x, z, side } of f.timeline.slice(
+      Math.max(0, Math.floor(t - 1) * 2),
+      Math.floor(t) * 2,
+    ))
+      for (let i = -1; i <= 1; i++)
+        actor({ ...units[28], id: i + 2 }, x + i * 0.65, 0.1, z, {
+          team: side > 0 ? 0 : 1,
+          t: t * 100,
+          move: true,
+          phase: t,
+          yaw: side > 0 ? 3 : 0,
+          flash: true,
+        });
+  if (quality === 1)
+    for (let i = 0; i < 26; i++) {
+      let x = i - 13,
+        y = 0.62 + Math.abs(Math.sin(t * 0.36 + i)) * 0.27;
+      p(i < 13 ? blue : red, x, y, -8, 0.38, 0.56, 0.36, 8);
+      p(cream, x, y + 0.42, -8, 0.24, 0.26, 0.24, 2);
+      for (let d of [-1, 1])
+        p(
+          gold,
+          x + d * 0.26,
+          y + 0.32,
+          -8,
+          0.1,
+          0.45,
+          0.1,
+          0,
+          d * Math.sin(t + i),
+        );
+    }
+  if (j < 0) return;
+  if (j === 0) {
+    for (let x of [-1, 1]) p(red, x, 1.85, 0, 0.13, 3.7, 0.17);
+    p(gold, 0, 3.6, 0, 2.2, 0.16, 0.17);
+    let a = Math.sin(t * 0.15) * 1.2;
+    for (let x of [-0.52, 0.52])
+      p(
+        ink,
+        x,
+        3.6 - 1.55 * Math.cos(a),
+        1.55 * Math.sin(a),
+        0.05,
+        3.1,
+        0.05,
+        0,
+        0,
+        0,
+        -a,
+      );
+    p(
+      blue,
+      0,
+      3.6 - 3.1 * Math.cos(a),
+      3.1 * Math.sin(a),
+      1.3,
+      0.17,
+      0.6,
+      0,
+      0,
+      0,
+      -a,
+    );
+  }
+  if (j === 1)
+    for (let i = -10; i <= 10; i++)
+      for (let d of [-1, 1])
+        p(
+          i % 2 ? 0x344765 : 0x546888,
+          d,
+          0.15 + Math.max(0, 4 - Math.abs(i * 0.5)) * 0.13,
+          i * 0.5 + d * ((t * 0.12) % 0.5),
+          1.85,
+          0.16,
+          0.49,
+        );
+  if (j === 2) {
+    let q = Math.min(1, Math.max(0, (t - 120) / 9));
+    for (let i = -4; i <= 4; i++)
+      p(
+        i % 2 ? 0xcd7043 : 0xe29867,
+        i,
+        0.52 - q * 0.42,
+        0,
+        0.99,
+        0.12,
+        7,
+        0,
+        q * Math.sin(i),
+      );
+    for (let i = -2; i <= 2; i++)
+      p(
+        0xe59448,
+        i * 1.5,
+        0.94 + Math.sin(q * 3.14) * 2,
+        -3 + q * 7,
+        0.58,
+        0.7,
+        0.6,
+        8,
+        q * 6,
+      );
+  }
+  if (j === 4)
+    for (let i = -15; i < 16; i++)
+      p(0x50ccee, i, 0.39, 8 - (t % 80) * 0.28, 1.1, 0.8, 1.2, 8);
+  if (j === 5)
+    for (let x of [-3, 3]) {
+      p(cream, x, 1, -4, 1.2, 2, 1.2, 4);
+      p(0x573522, x, 2, -4, 1.12, 0.09, 1.12, 4);
+      p(cream, x + 1, 1, -4, 0.78, 0.78, 0.15, 5);
+    }
+  if (j === 6)
+    for (let i of [-1, 1])
+      p(
+        0x906339,
+        i,
+        1.1,
+        0,
+        0.4,
+        4,
+        0.4,
+        4,
+        Math.min(1, (t % 65) / 9) * 1.5 * i,
+      );
+  if (j === 7 || j === 11)
+    for (let i = 0; i < (j === 7 ? 5 : 1); i++) {
+      let z = (t % 80) * 0.2 - 8,
+        x = (i - 2) * 0.8;
+      if (j === 7)
+        actor({ ...units[10], id: i }, x, 0.08, z, {
+          team: i % 2,
+          move: true,
+          phase: t,
+          t: t * 100,
+        });
+      else {
+        p(red, 0, 0.49, z, 2.1, 0.8, 3, 8);
+        p(ink, 0, 1, z, 1.8, 0.6, 1.8, 8);
+        for (let x of [-1, 1])
+          for (let v of [-1, 1])
+            p(ink, x, 0.4, z + v, 0.41, 0.33, 0.41, 4, 1.57);
+      }
+    }
+  if (j === 8 && t < 106)
+    for (let i = -3; i <= 3; i++)
+      p(
+        0x966037,
+        0,
+        1.45 + Math.max(0, t - 100) * 0.65,
+        i * 0.45,
+        0.35,
+        3,
+        0.39,
+      );
+  if (j === 9)
+    for (let i of [-1, 1]) {
+      p(0x292943, i * 4, 0.07, i * 2, 1.55, 0.09, 1.55, 4);
+      p(0x23deda, i * 4, 0.17, i * 2, 1.19, 0.1, 1.19, 4);
+    }
+  if (j === 10)
+    for (let i = 0; i < 26; i++)
+      p(
+        i % 2 ? ink : 0x666b84,
+        ((i + t * 0.15) % 26) - 13,
+        0.05,
+        0,
+        0.97,
+        0.12,
+        4,
+      );
+}
+
 function scenery(f, t, opts, rows) {
+  extras13(f, t);
   let p = folk.put,
     wave = t * 0.28;
   let wreck = f.wreck.filter((e) => e.tick <= t),
@@ -2218,7 +2572,7 @@ function scenery(f, t, opts, rows) {
     for (let j = 0; j < 9; j++) {
       p(
         colors[+(k > 0)],
-        k * (15 + j * 0.19),
+        k * (edge(theme) + 1 + j * 0.19),
         2.35,
         Math.sin(wave - j * 0.55) * 0.22,
         0.21,
@@ -2228,7 +2582,7 @@ function scenery(f, t, opts, rows) {
       if (j === 4)
         p(
           gold,
-          k * (15 + j * 0.19),
+          k * (edge(theme) + 1 + j * 0.19),
           2.35,
           Math.sin(wave - j * 0.55) * 0.22 + 0.05,
           0.34,
@@ -2425,19 +2779,28 @@ export function draw(t, army, film, frame, opts = {}) {
   } else if (active === "deploy") {
     for (let { army: a, team } of opts.teams || [{ army, team: side }]) {
       let list = a.list.map(([n, x, z], id) => [
-        spec(a, n),
+        { ...spec(a, n), squad: a.squads?.[id] },
         x * (team ? 1 : -1),
         z,
         id + team * 100,
       ]);
-      if (mode === 2)
+      if (mode === 2 || mode === 6 || (mode === 12 && !team))
         list.push([
-          { r: 13, f: 15, size: 1.5, id: 0 },
-          (team ? 1 : -1) * 14,
+          mode === 6
+            ? { ...units[2], leader: true }
+            : { r: 13, f: 15, size: 1.5, id: 0 },
+          (team ? 1 : -1) * edge(theme),
           0,
           900 + team,
         ]);
       idle(list, team, t, false);
+    }
+    if (opts.box) {
+      let [[x, z], [X, Z]] = opts.box;
+      for (let a = Math.min(x, X); a <= Math.max(x, X); a++)
+        for (let b = Math.min(z, Z); b <= Math.max(z, Z); b++)
+          if (Math.abs(a) <= edge(theme) && Math.abs(b) < 8)
+            folk.put(gold, a, 0.14, b, 0.93, 0.04, 0.93);
     }
     if (opts.hover) {
       let [x, z] = opts.hover;
@@ -2671,10 +3034,12 @@ export function draw(t, army, film, frame, opts = {}) {
       }
       pan = Math.sin(frame * 0.013) * 0.36 + intro * 0.55;
       tilt = 0.75 - q * 0.31 - intro * 0.36;
-      zoom = 1.06 + q * 1.48 + intro * 0.21;
+      let crowd = Math.min(1, Math.max(0, (rows.length - 35) / 85));
+      zoom = 1.06 + q * (1.48 - crowd * 1.1) + intro * 0.21;
+      tilt += crowd * 0.28;
       focus = [
-        q * (a?.[0] ?? e?.x ?? 0),
-        q * ((a?.[1] ?? e?.z ?? 0) - (a?.[7] || 0) * 0.8),
+        (1 - 0.45 * crowd) * q * (a?.[0] ?? e?.x ?? 0),
+        (1 - 0.45 * crowd) * q * ((a?.[1] ?? e?.z ?? 0) - (a?.[7] || 0) * 0.8),
       ];
     }
     if (opts.camera === "Follow" || opts.camera === "POV") {
@@ -2735,8 +3100,9 @@ const lite = {
   6: new T.CapsuleGeometry(0.5, 1, 2, 6).scale(1, 0.5, 1),
   7: new T.DodecahedronGeometry(1, 0),
 };
-export function low(v) {
-  quality = v ? 0.65 : 1;
+export function low(v, potato = false) {
+  quality = potato ? 0.48 : v ? 0.65 : 1;
+  renderer.shadowMap.enabled = quality === 1 && active === "play";
   for (let b of [land, folk, glass])
     for (let k in lite) b.collection[k].geometry = v ? lite[k] : shapes[k];
 }

@@ -1,4 +1,4 @@
-import { battle, state, valid, advance } from "./engine.js";
+import { battle, state, valid, advance, decide } from "./engine.js";
 const headers = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
@@ -11,10 +11,33 @@ function reply(body: unknown, status = 200) {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return reply({});
   try {
-    const { keyhash, op, code, turn, army, settings } = await req.json();
+    const {
+      keyhash,
+      op,
+      code,
+      turn,
+      army,
+      settings,
+      choice,
+      revision,
+      invite,
+      reaction,
+    } = await req.json();
     if (
       !/^[a-f0-9]{64}$/.test(keyhash) ||
-      !["list", "board", "host", "join", "get", "submit", "next"].includes(op)
+      ![
+        "list",
+        "board",
+        "host",
+        "join",
+        "get",
+        "submit",
+        "next",
+        "decide",
+        "react",
+        "screen",
+        "spectate",
+      ].includes(op)
     )
       throw Error("Invalid request");
     const auth = await fetch(
@@ -74,7 +97,21 @@ Deno.serve(async (req) => {
         }),
       );
     }
-    let room = await rpc(op === "submit" ? "get" : op);
+    if (op === "spectate") return reply(await rpc(op, { invite }));
+    if (op === "react")
+      return reply(await rpc(op, { reaction: String(reaction).slice(0, 48) }));
+    if (op === "screen") return reply(await rpc(op));
+    let room = await rpc(["decide", "submit"].includes(op) ? "get" : op);
+    if (op === "decide") {
+      if (room.state.revision !== revision)
+        throw Error("Turn changed. Refresh the room.");
+      return reply(
+        await rpc(op, {
+          revision,
+          state: decide(room.state, room.side, choice),
+        }),
+      );
+    }
     if (op === "submit")
       room = await rpc("submit", { army: valid(army, room.state, room.side) });
     if (room.locked.every(Boolean) && !room.result) {
@@ -82,7 +119,7 @@ Deno.serve(async (req) => {
       room = await rpc("resolve", {
         turn: room.turn,
         result,
-        next: advance(room.state, room.armies, result.winner),
+        next: advance(room.state, room.armies, result.winner, result),
       });
     }
     return reply(room);

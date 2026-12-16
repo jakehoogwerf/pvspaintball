@@ -762,3 +762,166 @@ body.play #stage {
     max-width: 11vw;
   }
 }
+.board {
+  margin: auto;
+  max-height: calc(100dvh - 84px);
+  overflow: auto;
+  width: min(760px, 96vw);
+  padding: 22px 30px;
+  background: #191a36fa;
+  border: 1px solid #63678c;
+  border-radius: 21px;
+  box-shadow: 0 20px 80px #09051c75;
+}
+.board h2 {
+  margin: 6px 0;
+}
+.board p {
+  margin: 9px 0;
+  font-size: 14px;
+}
+.district {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  gap: 4px;
+  margin: 13px 0;
+}
+.district button {
+  min-width: 0;
+  padding: 6px 2px;
+  background: #373d62;
+  font-size: 14px;
+}
+.district button small {
+  display: block;
+  font-size: 9px;
+  color: #cccee3;
+}
+.district button:disabled {
+  opacity: 0.85;
+}
+.district .own0 {
+  background: #125498;
+}
+.district .own1 {
+  background: #a73051;
+}
+.district .chosen {
+  outline: 3px solid gold;
+}
+.lots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin: 14px 0;
+  max-height: 49vh;
+  overflow: auto;
+}
+.lots button {
+  white-space: normal;
+  flex: 1;
+  text-align: left;
+}
+.lots small {
+  display: block;
+  font-size: 10px;
+  margin-top: 5px;
+}
+.lots .row > button:first-child {
+  flex: 0;
+  color: gold;
+  padding: 9px;
+}
+#ui > #legends {
+  position: absolute;
+  top: 93px;
+  left: 1vw;
+  pointer-events: none;
+  max-width: 21vw;
+}
+#legends div {
+  background: #191a36eb;
+  border-radius: 9px;
+  padding: 6px 10px;
+  margin-bottom: 4px;
+  font-weight: 900;
+}
+#legends progress {
+  display: block;
+  width: 100%;
+  height: 10px;
+  accent-color: currentColor;
+}
+.paper {
+  background: #ffefcc;
+  color: #212038;
+  font: 17px Georgia;
+  padding: 20px;
+  border-radius: 5px;
+  transform: rotate(-0.6deg);
+}
+.paper p,
+.paper small,
+.paper h2 {
+  color: inherit;
+}
+.focus .dock {
+  height: 65px;
+}
+.focus .dock nav,
+.focus .cards {
+  display: none;
+}
+body.focus #stage {
+  height: calc(100dvh - 181px);
+}
+.strip {
+  overflow: auto;
+  gap: 10px;
+}
+.strip > * {
+  flex-shrink: 0;
+}
+.deploy #rival {
+  max-width: 24vw;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+@media (max-width: 1280px) {
+  .deploy .strip button,
+  .deploy header button,
+  .play header button {
+    font-size: 12px;
+    padding: 7px;
+  }
+  .deploy .strip select {
+    max-width: 13vw;
+  }
+  .deploy .row {
+    gap: 5px;
+  }
+  .deploy #rival {
+    display: none;
+  }
+  .play header .row {
+    gap: 3px;
+  }
+}
+.cards.many button {
+  min-width: 207px;
+}
+.cards.many small {
+  letter-spacing: 0;
+  font-size: 10px;
+}
+.cards.many span {
+  white-space: normal;
+  line-height: 1.2;
+}
+#cards button:disabled {
+  opacity: 0.34;
+}
+.board .lots button {
+  min-height: 48px;
+}

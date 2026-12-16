@@ -83,7 +83,9 @@ for (let n = newUnits; n < units.length; n++) {
     units[n].name,
   );
   assert.ok(
-    r.all.filter((a) => a.r >= 16 || a.f === 21).some((a) => a.damage > 0),
+    r.all
+      .filter((a) => a.r >= 16 || a.f === 21 || a.boss)
+      .some((a) => a.damage > 0),
     units[n].name + " dealt no damage",
   );
 }

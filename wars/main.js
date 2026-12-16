@@ -1,3 +1,5 @@
+import { edge } from "./engine.js";
+import { permitted, decide, guides, terrainTips } from "./engine.js";
 import { direct } from "./reel.js";
 import { rules } from "./engine.js";
 import { api } from "./api.js";
@@ -153,6 +155,7 @@ const hazards = {
   pit: "bottomless drops",
 };
 function mapNote(id) {
+  if (id >= 22) return terrainTips[id - 22];
   let w = terrain(id),
     bits = [...new Set((w.zones || []).map((o) => hazards[o.k]))];
   if (w.wind) bits.push("gusting wind");
@@ -174,6 +177,7 @@ const descriptions = [
   "First to three wins. Bank spare credits and invest in upgrades between rounds.",
   "Defend your keep and destroy theirs. Both keeps start in the back row.",
   "Win districts across a 24-territory campaign. Own 13 or lead after 24 rounds.",
+  ...guides,
 ];
 const perks = [
   "Keep the credits",
@@ -235,6 +239,7 @@ const customDefault = {
   look: 0,
 };
 const fresh = () => ({
+  ...stored("school", {}),
   list: [],
   power: 0,
   at: 8,
@@ -249,7 +254,7 @@ function home() {
   film = null;
   nextAction = null;
   ground(0, "home");
-  low(quality);
+  low(quality || economy, economy);
   ui.innerHTML =
     "<header>" +
     logo() +
@@ -263,6 +268,8 @@ function home() {
     btn("Solo sandbox", "configure(true)") +
     btn("My battles &nbsp; · &nbsp; Resume or replay", "rooms()", "quiet") +
     "</div></main></div><footer><div class=row>" +
+    btn("School", "school()") +
+    btn("Report", "archive()") +
     btn("Unit creator", "creator()") +
     btn("Settings", "preferences()") +
     '<a class=link href="./paintball.html">Play paintball ↗</a></div><span class=muted>Silent play &nbsp; · &nbsp; No planning timer</span></footer>';
@@ -284,13 +291,20 @@ function preferences() {
         quality ? "active" : "",
       ) +
       " " +
+      "<div class=form><label>Frame limit" +
+      select("fps", [24, 40, 60], [24, 40, 60].indexOf(cap), "graphics()") +
+      "</label><label>Potato mode" +
+      select("potato", ["Off", "On"], +economy, "graphics()") +
+      "</label><label>Auto optimise" +
+      select("auto", ["Off", "On"], +auto, "graphics()") +
+      "</label></div>" +
       btn("Fullscreen", "document.documentElement.requestFullscreen()"),
   );
 }
 function qualityToggle() {
   quality = !quality;
   local.lowSim = quality;
-  low(quality);
+  low(quality || economy, economy);
   dirty = true;
   preferences();
 }
@@ -519,6 +533,7 @@ async function createRoom(solo) {
     let { mode, map, budget, manual } = settings;
     accept({
       solo: true,
+      run: crypto.randomUUID(),
       state: state(mode, map, budget, manual, settings.rule, settings.chaos),
       turn: 1,
       latest: 1,
@@ -538,7 +553,14 @@ async function createRoom(solo) {
   }
 }
 function accept(r) {
+  low(quality || economy, economy);
   room = r;
+  subset = [];
+  box = null;
+  originCell = null;
+  selecting = false;
+  slowFrames = 0;
+  if (r.state.phase) return prep();
   if (r.result) return replay();
   if (r.locked[r.side]) return waitScreen();
   if (r.solo) {
@@ -564,7 +586,22 @@ function accept(r) {
   rotation = 0;
   go("deploy");
   ground(r.state.map, "deploy", r.side, r.state.mode);
+  if (r.state.mode === 16) {
+    selected = r.state.picks[team][0];
+    fac = units[selected].f;
+  }
   planner();
+  if (r.state.mode === 16)
+    notice(
+      "Your picks · " +
+        r.state.picks[team].map((n) => units[n].name).join(", ") +
+        " · Open Find for your pool",
+    );
+  if (r.state.mode === 4 && r.state.garrisons[r.state.target])
+    notice(
+      "Defending garrison · " +
+        r.state.garrisons[r.state.target].map((n) => units[n].name).join(", "),
+    );
   if (!r.solo) poll();
 }
 function poll() {
@@ -576,7 +613,11 @@ function poll() {
       try {
         let data = await db("get", { code: room.code, turn: room.turn });
         if (n !== serial) return;
-        if (data.result || (data.locked[data.side] && phase === "deploy")) {
+        if (
+          (phase === "prep" && data.state.revision !== room.state.revision) ||
+          data.result ||
+          (data.locked[data.side] && phase === "deploy")
+        ) {
           accept(data);
           return;
         }
@@ -587,7 +628,7 @@ function poll() {
       }
       if (n === serial) poll();
     },
-    phase === "wait" ? 6000 : 13000,
+    phase === "prep" ? 4000 : phase === "wait" ? 6000 : 13000,
   );
 }
 function rival() {
@@ -608,6 +649,7 @@ function opponent() {
     : "Waiting for rival";
 }
 function roomID() {
+  if (room.viewer) return "<b>Screening</b>";
   return room.solo
     ? "<b>Sandbox</b>"
     : btn("Room <em>" + room.code + "</em> ⧉", "copyRoom()");
@@ -653,6 +695,7 @@ function planner() {
     "</div><div class=row><span id=rival class=muted>" +
     esc(rival()) +
     "</span>" +
+    btn("Find", "catalogue()") +
     btn("Round " + room.turn + " · " + modes[s.mode], "worldMap()") +
     '</div></header><div class="strip between"><div class=row>' +
     select(
@@ -671,7 +714,7 @@ function planner() {
       ? btn(team ? "Copy blue → red" : "Copy red → blue", "mirrorTeam()") +
         btn("Clear " + (team ? "red" : "blue"), "clearArmy()")
       : "") +
-    btn("Army tools", "toolsBox()") +
+    btn("Command", "commandPanel()") +
     "</div></div><div class=float><span class=status>" +
     maps[s.map] +
     " · " +
@@ -707,6 +750,7 @@ function tabs() {
     list.splice(
       0,
       0,
+      ["Legends", 22],
       ["Staffroom", 21],
       ["Mythic", 19],
       ["Playground", 20],
@@ -721,6 +765,7 @@ function tabs() {
       .join("") + btn("Unit creator +", "creator()");
 }
 function cards() {
+  $("cards").classList.toggle("many", fac === 22 || fac === 21);
   $("faction").value = fac;
   tabs();
   let ids =
@@ -742,6 +787,7 @@ function cards() {
           "</b></span>",
         "chooseUnit(" + n + ")",
         selected === n && !erasing ? "active" : "",
+        !permitted(room.state, team, n),
       );
     })
     .join("");
@@ -798,13 +844,14 @@ function updateArmy() {
     remaining = funds(s, team) - cost(army);
   $("budget").textContent =
     s.rule === 9 ? "◆ Unlimited" : "◆ " + remaining + " left";
+  army.squads = army.list.map((v) => army.tags?.[v.slice(1, 3)] || 0);
   $("count").textContent =
     army.list.length +
     (s.rule === 11 && !team
       ? " / 1 giant"
       : s.rule === 9
-        ? " / 80 pieces"
-        : " / 80 pieces · " + funds(s, team) + " budget");
+        ? " / 96 pieces"
+        : " / 96 pieces · " + funds(s, team) + " budget");
   let u = spec(army, selected);
   $("detail").textContent = erasing
     ? "Erase mode · select a unit to return"
@@ -851,6 +898,10 @@ function switchTeam(i) {
   if (!teams || team === i) return;
   team = i;
   army = teams[i];
+  if (room.state.mode === 16) {
+    selected = room.state.picks[i][0];
+    fac = units[selected].f;
+  }
   history = [];
   redo = [];
   erasing = false;
@@ -873,11 +924,17 @@ function mirrorTeam() {
 function add(a, n, x, z, o, i) {
   if (
     (room.state.rule === 11 && !i && (a.list.length || !spec(a, n).speed)) ||
-    a.list.length >= 80 ||
+    !permitted(room.state, i, n) ||
+    (room.state.mode === 14 && a.list.length && a.list[0][0] !== n) ||
+    a.list.length >= (room.state.edition === 13 ? 96 : 80) ||
     x < 4 ||
-    x > 14 ||
+    x > edge(room.state.map) ||
     Math.abs(z) > 7 ||
-    (room.state.mode === 2 && x === 14 && !z) ||
+    ((room.state.mode === 2 ||
+      room.state.mode === 6 ||
+      (room.state.mode === 12 && !i)) &&
+      x === edge(room.state.map) &&
+      !z) ||
     a.list.some((v) => v[1] === x && v[2] === z)
   )
     return false;
@@ -888,7 +945,7 @@ function add(a, n, x, z, o, i) {
 function place(x, z, remove) {
   let side = team;
   x *= side ? 1 : -1;
-  if (x < 4 || x > 14 || Math.abs(z) > 7) return;
+  if (x < 4 || x > edge(room.state.map) || Math.abs(z) > 7) return;
   if (remove || erasing) {
     army.list = army.list.filter((v) => v[1] !== x || v[2] !== z);
     updateArmy();
@@ -926,6 +983,9 @@ function place(x, z, remove) {
 function fill(a, i) {
   let pool = Array.from({ length: 60 }, (_, n) => n);
   if (extras()) for (let n = newUnits; n < units.length; n++) pool.push(n);
+  pool = pool.filter((n) => permitted(room.state, i, n));
+  if (room.state.mode === 14)
+    pool = [a.list[0]?.[0] ?? (i === team ? selected : 4)];
   let offset = (room.turn * 11 + i * 19 + room.state.map) % pool.length;
   for (let j = 0; j < 160; j++) {
     let n = pool[(j * 7 + offset) % pool.length];
@@ -1005,7 +1065,7 @@ function loadArmy() {
   push();
   setArmy(JSON.parse(a));
   if (!room.state.manual) army.power = 0;
-  if (![1, 3].includes(room.state.mode)) army.perk = 0;
+  if (![1, 3, 4].includes(room.state.mode)) army.perk = 0;
   cards();
   closeBox();
 }
@@ -1021,7 +1081,7 @@ function ordersBox() {
         '"></label></div>'
       : "<p>Hands-off match. Powers are disabled.</p>") +
       "<p>Schedule a single intervention before deployment. Both players can leave while the battle resolves.</p>" +
-      ([1, 3].includes(s.mode)
+      ([1, 3, 4].includes(s.mode)
         ? "<label>Investment · 200 credits" +
           select("perk", traits, army.perk) +
           "</label><p>" +
@@ -1082,8 +1142,25 @@ function creator() {
             "></label>",
         )
         .join("") +
+      Object.entries(traits13)
+        .map(
+          ([id, items]) =>
+            "<label>" + id + select(id, items, u[id] || 0) + "</label>",
+        )
+        .join("") +
       "</div><div class=between><strong id=quote class=total></strong>" +
       btn("Save recruit", "saveRecruit()", "primary") +
+      '</div><div class="row wrap">' +
+      btn("Training", "trial()") +
+      btn("Copy design", "shareUnit()") +
+      select(
+        "closet",
+        ["Saved designs", ...stored("closet").map((u) => u.name)],
+        0,
+        "dress()",
+      ) +
+      '</div><div class=row><input id=blueprint placeholder="Paste design">' +
+      btn("Import", "importUnit()") +
       "</div><p>One custom design per army. Editing updates all copies.</p>",
   );
   function price() {
@@ -1097,6 +1174,7 @@ function creator() {
 }
 function readUnit() {
   return {
+    ...Object.fromEntries(Object.keys(traits13).map((k) => [k, +$(k).value])),
     name: $("unitName").value.trim() || "Recruit",
     look: +$("look").value,
     r: +$("role").value,
@@ -1108,12 +1186,7 @@ function readUnit() {
 }
 function saveRecruit() {
   let a = readUnit();
-  local[key("custom")] = JSON.stringify(a);
-  if (phase === "deploy") {
-    push();
-    army.custom = a;
-    switchFac(16);
-  }
+  storeUnit(a);
   closeBox();
   notice("Recruit saved in Custom");
 }
@@ -1167,6 +1240,7 @@ async function nextRound() {
     return accept({
       ...room,
       state: room.next,
+      teams: [11, 16].includes(room.state.mode) ? null : room.teams,
       turn: room.turn + 1,
       latest: room.turn + 1,
       result: null,
@@ -1187,21 +1261,24 @@ async function nextRound() {
   }
 }
 function standings(s) {
-  let points =
-    s.mode === 3
-      ? [0, 1].map((i) => s.lands.filter((t) => t === i).length)
-      : s.score;
+  let points = [3, 4].includes(s.mode)
+    ? [0, 1].map((i) => s.lands.filter((t) => t === i).length)
+    : s.score;
   return (
     "<p>" +
-    (s.mode === 3 ? "Districts" : "Wins") +
+    ([3, 4].includes(s.mode) ? "Districts" : "Wins") +
     " &nbsp; " +
     points.join(" – ") +
-    (s.done
-      ? " · " +
-        (points[0] === points[1]
-          ? "Series drawn"
-          : esc(room.names[+(points[1] > points[0])]) + " wins the series")
-      : "") +
+    (s.champion !== undefined
+      ? s.champion < 0
+        ? " · Championship drawn"
+        : " · Champion " + esc(room.names[s.champion])
+      : s.done
+        ? " · " +
+          (points[0] === points[1]
+            ? "Series drawn"
+            : esc(room.names[+(points[1] > points[0])]) + " wins the series")
+        : "") +
     "</p>"
   );
 }
@@ -1213,24 +1290,32 @@ function worldMap() {
       "<p>" +
       descriptions[s.mode] +
       "</p>" +
-      (s.mode === 3
-        ? "<div class=world>" +
-          s.lands
-            .map(
-              (t, i) =>
-                '<div class="side' +
-                t +
-                (i === s.target && !s.done ? " target" : "") +
-                '">' +
-                (i + 1) +
-                "</div>",
-            )
-            .join("") +
-          "</div>" +
-          (s.done
-            ? ""
-            : "Contested district " + (s.target + 1) + " · " + maps[s.map])
+      (s.mode === 4 && s.target >= 0
+        ? "District " +
+          (s.target + 1) +
+          " · " +
+          (s.garrisons[s.target] || []).map((n) => units[n].name).join(", ")
         : "") +
+      (s.mode === 4
+        ? district(s, false)
+        : s.mode === 3
+          ? "<div class=world>" +
+            s.lands
+              .map(
+                (t, i) =>
+                  '<div class="side' +
+                  t +
+                  (i === s.target && !s.done ? " target" : "") +
+                  '">' +
+                  (i + 1) +
+                  "</div>",
+              )
+              .join("") +
+            "</div>" +
+            (s.done
+              ? ""
+              : "Contested district " + (s.target + 1) + " · " + maps[s.map])
+          : "") +
       room.names
         .map(
           (v, i) =>
@@ -1238,7 +1323,7 @@ function worldMap() {
             (i ? "red" : "blue") +
             '">' +
             esc(v || "Open seat") +
-            ([1, 3].includes(s.mode)
+            ([1, 3, 4].includes(s.mode)
               ? " · Bank " +
                 s.bank[i] +
                 " · Power level " +
@@ -1249,7 +1334,7 @@ function worldMap() {
             "</p>",
         )
         .join("") +
-      (!room.solo
+      (!room.solo && !room.viewer
         ? '<div class="row wrap">' +
           Array.from({ length: room.latest }, (_, j) =>
             btn(
@@ -1270,7 +1355,8 @@ function replay() {
   go("play");
   film = battle(room.state, room.armies);
   room.result = film.result;
-  room.next = advance(room.state, room.armies, film.result.winner);
+  room.next = advance(room.state, room.armies, film.result.winner, film.result);
+  record();
   ground(room.state.map, "play", room.side, room.state.mode);
   frame = 0;
   playing = true;
@@ -1293,11 +1379,12 @@ function replay() {
     "</div>" +
     btn(modes[room.state.mode] + " · Round " + room.turn, "worldMap()") +
     "<div class=row>" +
+    (!room.solo && !room.viewer ? btn("Room chat", "social()") : "") +
     btn("Studio", "desk()") +
     btn("Highlights", "cuts()") +
     '<button id=light onclick="light()">Day</button>' +
     btn("Results →", "results()", "primary") +
-    "</div></header><div id=callout></div><div class=score><span class=blue>" +
+    "</div></header><div id=legends></div><div id=callout></div><div class=score><span class=blue>" +
     esc(room.names[0]) +
     "</span><b id=alive></b><span class=red>" +
     esc(room.names[1]) +
@@ -1326,6 +1413,11 @@ function replay() {
     btn("Health", "bars()") +
     btn("Reset", "freeView()") +
     "</div></div>";
+  if (room.viewer) {
+    freeView();
+    frame = Math.min(room.elapsed * 10, film.result.tick);
+    playing = frame < film.result.tick;
+  }
   if (deep && deep[1] === room.code && +deep[2] === room.turn) {
     seekTo(+deep[3]);
     deep = null;
@@ -1392,13 +1484,14 @@ function results() {
       " KOs</div>" +
       standings(room.next) +
       '<div class="row wrap">' +
+      btn("Newspaper", "headline()") +
       btn("Awards", "awards()") +
       btn("Best moment", "cuts(true)") +
       btn("Highlights", "cuts()") +
       btn("Replay", "restart()") +
       btn("Series", "worldMap()") +
       btn("Lobby", "home()") +
-      (room.next.done
+      (room.viewer || room.next.done
         ? ""
         : btn(
             room.turn < room.latest ? "Latest round" : "Next round →",
@@ -1418,7 +1511,32 @@ function hud() {
   ].forEach((v, i) => {
     if (v[2] > 0) count[film.all[i].i]++;
   });
-  $("alive").textContent = count.join(" : ");
+  $("alive").textContent =
+    room.state.mode === 5
+      ? "Hill " +
+        (film.timeline[Math.max(0, Math.floor(frame) - 1)] || [0, 0])
+          .map((n) => (n / 10).toFixed(1))
+          .join(" / ")
+      : count.join(" : ");
+  let rows =
+    film.frames[Math.min(film.frames.length - 1, Math.floor(frame / 2))];
+  if ($("legends"))
+    $("legends").innerHTML = film.all
+      .filter((a) => (a.boss || a.leader) && rows[a.id]?.[2])
+      .slice(0, 4)
+      .map(
+        (a) =>
+          '<div class="' +
+          (a.i ? "red" : "blue") +
+          '">' +
+          esc(a.name) +
+          '<progress max="' +
+          a.max +
+          '" value="' +
+          rows[a.id][2] +
+          '"></progress></div>',
+      )
+      .join("");
   $("seek").value = frame;
   $("time").textContent = (frame / 10).toFixed(1) + "s";
   $("toggle").textContent = playing ? "Pause" : "Play";
@@ -1460,9 +1578,13 @@ function animate(t) {
     if (frame >= film.result.tick) results();
     dirty = true;
   }
+  if (phase === "play" && playing && t - lastDraw < 1000 / cap) return;
+  if (phase === "play" && playing && auto && dt > 57 && ++slowFrames === 12)
+    low(true, true);
   if (!dirty && (phase !== "home" || t - lastDraw < 45)) return;
   lastDraw = t;
   dirty = false;
+
   if (phase === "play") hud();
   draw(
     t,
@@ -1472,6 +1594,7 @@ function animate(t) {
     phase === "deploy"
       ? {
           hover,
+          box,
           reach: erasing ? 0 : spec(army, selected).range,
           ghost: erasing ? null : spec(army, selected),
           side: team,
@@ -1496,6 +1619,11 @@ canvas.onpointerdown = (e) => {
   canvas.setPointerCapture(e.pointerId);
   drag = { x: e.clientX, y: e.clientY, right: e.button === 2 };
   if (phase === "deploy") {
+    if (selecting || e.shiftKey) {
+      originCell = pick(e);
+      box = [originCell, originCell];
+      return;
+    }
     push();
     painted = null;
     canvas.onpointermove(e);
@@ -1504,14 +1632,31 @@ canvas.onpointerdown = (e) => {
 canvas.onpointermove = (e) => {
   if (phase === "deploy") {
     let pos = pick(e);
+    if (originCell) {
+      box = [originCell, pos];
+      dirty = true;
+      return;
+    }
     hover =
       pos[0] * (team ? 1 : -1) >= 4 &&
-      Math.abs(pos[0]) <= 14 &&
+      Math.abs(pos[0]) <= edge(room.state.map) &&
       Math.abs(pos[1]) <= 7
         ? pos
         : null;
     dirty = true;
     if (drag && hover && String(pos) !== painted) {
+      if (painted && form === 0) {
+        let [x, z] = painted.split(",").map(Number),
+          dx = pos[0] - x,
+          dz = pos[1] - z,
+          d = Math.max(Math.abs(dx), Math.abs(dz));
+        for (let j = 1; j < d; j++)
+          place(
+            Math.round(x + (j * dx) / d),
+            Math.round(z + (j * dz) / d),
+            drag.right,
+          );
+      }
       painted = String(pos);
       place(...pos, drag.right);
     }
@@ -1523,7 +1668,21 @@ canvas.onpointermove = (e) => {
     dirty = true;
   }
 };
-canvas.onlostpointercapture = () => (drag = null);
+canvas.onlostpointercapture = () => {
+  drag = null;
+  if (!originCell) return;
+  let [[x, z], [X, Z]] = box;
+  originCell = box = null;
+  selecting = false;
+  dirty = true;
+  subset = army.list.filter(
+    ([, a, b]) =>
+      (a * (team ? 1 : -1) - x) * (a * (team ? 1 : -1) - X) <= 0 &&
+      (b - z) * (b - Z) <= 0,
+  );
+  if (subset.length) squadMenu();
+  else notice("No units selected");
+};
 canvas.onpointerleave = () => {
   hover = null;
   dirty = true;
@@ -1553,6 +1712,12 @@ window.onkeydown = (e) => {
 };
 let deep = /^#watch-([A-F0-9]{8})-(\d+)-(\d+)$/.exec(location.hash);
 function visit() {
+  let m = /^#screen-([a-f0-9-]{36})$/.exec(location.hash);
+  if (m) {
+    let enter = () => db("spectate", { invite: m[1] }).then(accept);
+    if (!need(enter)) enter();
+    return;
+  }
   if (!deep) return;
   let goTo = () => openRoom(deep[1], false, +deep[2]);
   if (!need(goTo)) goTo();
@@ -1611,7 +1776,9 @@ function desk() {
     "Replay studio",
     '<div class="row wrap">' +
       btn("★ Bookmark", "markTime()") +
-      (room.solo ? "" : btn("Copy timestamp link", "shareTime()")) +
+      (room.solo || room.viewer
+        ? ""
+        : btn("Copy timestamp link", "shareTime()")) +
       btn("Highlights", "cuts()") +
       btn("Best moment", "cuts(true)") +
       "</div><p>" +
@@ -1631,7 +1798,14 @@ function desk() {
       (frame / 10).toFixed(1) +
       "s · " +
       (rows[id]?.[2] ?? "Off field") +
-      " HP<br>Full battle · " +
+      " HP<br>" +
+      esc(a.title || a.name) +
+      " · " +
+      (["Independent", "Flanker", "Protector", "Tactician"][a.mind] ||
+        "Independent") +
+      " · " +
+      (a.veteran || 0) +
+      " survival streak<br>Full battle · " +
       a.damage +
       " damage · " +
       a.kills +
@@ -1716,7 +1890,701 @@ function directShot() {
   }
 }
 
+let selecting = false,
+  originCell = null,
+  box = null,
+  subset = [],
+  cap = +local.rate || 40,
+  economy = local.potato === "1",
+  auto = local.optimise !== "0",
+  slowFrames = 0;
+const stored = (name, fallback = []) =>
+  JSON.parse(local[key(name)] || JSON.stringify(fallback));
+const save = (name, obj) => (local[key(name)] = JSON.stringify(obj));
+function district(s, active) {
+  return (
+    "<div class=district>" +
+    s.lands
+      .map((n, j) =>
+        btn(
+          j + 1 + "<small>" + ["Lab", "Gym", "Cafe"][j % 3] + "</small>",
+          "act(" + j + ")",
+          "own" + n + (s.target === j ? " chosen" : ""),
+          !active || s.actor === n,
+        ),
+      )
+      .join("") +
+    "</div>"
+  );
+}
+function prep() {
+  const s = room.state,
+    active = room.solo || room.side === s.actor;
+  go("prep");
+  ground(s.map, "home");
+  let msg =
+    s.phase === "attack"
+      ? "Choose a district"
+      : s.phase === "draft"
+        ? "Draft a recruit"
+        : "Staff auction";
+  let body =
+    s.phase === "attack"
+      ? district(s, active) +
+        "<p>Captures earn 80 per lab, 55 per gym and 35 per cafe each round. Every ten minutes adds bank credits. Captured districts keep your first four standard fighters as permanent defenders. Lab, gym and cafe payouts stack.</p>" +
+        btn(
+          "Day two championship",
+          "act(54)",
+          "primary",
+          !active || Date.now() - s.started < 86400000,
+        )
+      : s.phase === "draft"
+        ? "<div class=lots>" +
+          s.pool
+            .map((n) =>
+              btn(
+                esc(units[n].name) + " · " + units[n].cost,
+                "act(" + n + ")",
+                "",
+                !active,
+              ),
+            )
+            .join("") +
+          "</div>"
+        : "<h2>" +
+          units[s.pool[s.lot]].name +
+          "</h2><p>" +
+          tricks[s.pool[s.lot] - 90] +
+          " · Lot " +
+          (s.lot + 1) +
+          " of 4 · Current bid " +
+          s.offer +
+          "</p>" +
+          btn("Bid " + (s.offer + 50), "act(1)", "primary", !active) +
+          " " +
+          btn("Pass", "act(0)", "", !active) +
+          "<p>Bids buy exclusive recruitment rights. Deployment costs still apply. Unaffordable lots can be skipped.</p>";
+  ui.innerHTML =
+    "<header>" +
+    btn("Lobby", "home()") +
+    roomID() +
+    (room.solo ? "" : btn("Refresh", "refreshPrep()")) +
+    "</header><main class=board><small>" +
+    modes[s.mode] +
+    " / Round " +
+    room.turn +
+    "</small><h2>" +
+    msg +
+    '</h2><p class="' +
+    (s.actor ? "red" : "blue") +
+    '">' +
+    (s.actor ? "Red" : "Blue") +
+    " to choose · " +
+    (active ? "Your turn" : "Waiting for rival") +
+    "</p>" +
+    body +
+    [0, 1]
+      .map(
+        (i) =>
+          '<p class="' +
+          (i ? "red" : "blue") +
+          '">' +
+          esc(room.names[i] || "Open seat") +
+          " · " +
+          funds(s, i) +
+          " credits · " +
+          s.picks[i].map((n) => units[n].name).join(" / ") +
+          "</p>",
+      )
+      .join("") +
+    "</main>";
+  if (!room.solo) poll();
+}
+function refreshPrep() {
+  openRoom(room.code);
+}
+async function act(choice) {
+  if (busy || phase !== "prep") return;
+  let r = room;
+  busy = true;
+  try {
+    if (r.solo) {
+      r.state = decide(r.state, r.state.actor, choice);
+      accept(r);
+    } else {
+      let changed = await db("decide", {
+        code: r.code,
+        turn: r.turn,
+        choice,
+        revision: r.state.revision,
+      });
+      if (room?.code === r.code && phase === "prep") accept(changed);
+    }
+  } finally {
+    busy = false;
+  }
+}
+function catalogue() {
+  pop(
+    "Recruitment",
+    '<div class=row><input id=query placeholder="Find a unit or faction" oninput="filterUnits()">' +
+      btn("★ Favourites", "filterUnits(true)") +
+      "</div><p id=summary></p><div class=lots id=lots></div>",
+  );
+  filterUnits();
+  $("query").focus();
+}
+function filterUnits(only = false) {
+  let f = stored("stars"),
+    q = $("query").value.toLowerCase();
+  let types = army.list.map((v) => spec(army, v[0])),
+    r = types.filter((u) => u.range >= 3).length,
+    h = types.filter((u) => u.r === 3).length;
+  $("summary").textContent =
+    types.length +
+    " deployed · " +
+    r +
+    " ranged · " +
+    h +
+    " healers · " +
+    (!types.length
+      ? "Try a balanced line"
+      : !r
+        ? "Add range"
+        : !h
+          ? "No healing support"
+          : r > types.length * 0.7
+            ? "Add a front line"
+            : "Mixed formation");
+  $("lots").innerHTML = units
+    .map((u, n) =>
+      permitted(room.state, team, n) &&
+      (!only || f.includes(n)) &&
+      (u.name + " " + factions[u.f] + " " + u.trait).toLowerCase().includes(q)
+        ? "<div class=row>" +
+          btn(f.includes(n) ? "★" : "☆", "starUnit(" + n + ")") +
+          btn(
+            u.name +
+              " · " +
+              u.cost +
+              "<small>" +
+              u.trait +
+              " · " +
+              u.speed +
+              " speed · " +
+              u.range +
+              " reach</small>",
+            "recruit(" + n + ")",
+          ) +
+          "</div>"
+        : "",
+    )
+    .join("");
+}
+function starUnit(n) {
+  let f = stored("stars");
+  save("stars", f.includes(n) ? f.filter((v) => v !== n) : [...f, n]);
+  filterUnits();
+}
+function recruit(n) {
+  fac = units[n].f;
+  closeBox();
+  chooseUnit(n);
+}
+function selectBox() {
+  closeBox();
+  selecting = !selecting;
+  subset = [];
+  box = null;
+  dirty = true;
+  notice(selecting ? "Drag a box around your squad" : "Placement active");
+}
+function squadMenu() {
+  subset = subset.filter((v) => army.list.includes(v));
+  if (!subset.length) subset = army.list.slice();
+  if (!subset.length) return notice("Place a squad first");
+  pop(
+    "Squad · " + subset.length,
+    "<div class=form><label>Orders" +
+      select("orders2", orders, subset[0][3]) +
+      "</label><label>Marker" +
+      select(
+        "colour",
+        ["Team", "Gold", "Mint", "Violet"],
+        army.tags?.[subset[0].slice(1, 3)] || 0,
+      ) +
+      '</label></div><div class="row wrap">' +
+      btn("Apply", "editSquad(0)", "primary") +
+      btn("Rotate", "editSquad(1)") +
+      btn("Duplicate", "editSquad(2)") +
+      btn("Remove", "editSquad(3)") +
+      "</div>",
+  );
+}
+function editSquad(op) {
+  let coords = subset.map((v) => v.slice(1, 3)),
+    min = (i) => Math.min(...coords.map((c) => c[i])),
+    max = (i) => Math.max(...coords.map((c) => c[i]));
+  if (op === 2) {
+    clip = subset.map(([n, x, z, o]) => [x - min(0), z - min(1), n, o]);
+    form = 5;
+    $("formation").value = 5;
+    closeBox();
+    notice("Click a free space to paste");
+    return;
+  }
+  let rotated = coords.map(([x, z]) => [
+    min(0) + max(1) - z,
+    min(1) + x - min(0),
+  ]);
+  if (
+    op === 1 &&
+    rotated.some(
+      ([x, z]) =>
+        x > edge(room.state.map) ||
+        z > 7 ||
+        (room.state.mode === 2 && x === edge(room.state.map) && !z) ||
+        army.list.some((v) => !subset.includes(v) && v[1] === x && v[2] === z),
+    )
+  )
+    return notice("No room to rotate here");
+  push();
+  army.tags ??= {};
+  let colors = coords.map((c) => army.tags[c] || 0);
+  coords.forEach((c) => delete army.tags[c]);
+  subset.forEach((v, j) => {
+    if (op === 1) [v[1], v[2]] = rotated[j];
+    if (!op) v[3] = +$("orders2").value;
+    if (op !== 3)
+      army.tags[v.slice(1, 3)] = op ? colors[j] : +$("colour").value;
+  });
+  if (op === 3) army.list = army.list.filter((v) => !subset.includes(v));
+  subset = [];
+  closeBox();
+  updateArmy();
+}
+function library() {
+  let presets = stored("presets");
+  pop(
+    "Formation library",
+    '<div class=row><input id=preset placeholder="Name your formation" maxlength=40>' +
+      btn("Save", "keepArmy()", "primary") +
+      "</div><p>Presets stay in this browser. Online formations can also be recalled from earlier rounds.</p>" +
+      (!room.solo && room.turn > 1
+        ? btn("Recall previous defence", "recall()")
+        : "") +
+      "<div class=lots>" +
+      presets
+        .map(([title, a], j) =>
+          btn(esc(title) + " · " + a.list.length, "restore(" + j + ")"),
+        )
+        .join("") +
+      "</div>",
+  );
+}
+function keepArmy() {
+  let title = $("preset").value.trim();
+  if (!title) return notice("Choose a name");
+  save("presets", [
+    [title, army],
+    ...stored("presets").filter((v) => v[0] !== title),
+  ]);
+  library();
+}
+function restore(j) {
+  push();
+  setArmy(stored("presets")[j][1]);
+  if (!room.state.manual) army.power = 0;
+  if (![1, 3, 4].includes(room.state.mode)) army.perk = 0;
+  cards();
+  closeBox();
+}
+async function recall() {
+  let r = await db("get", { code: room.code, turn: room.turn - 1 }),
+    a = r.armies[team];
+  if (!a) return notice("No previous army");
+  push();
+  army.list = a.list;
+  army.custom = a.custom || army.custom;
+  army.tags = Object.fromEntries(
+    a.list.map((v, j) => [v.slice(1, 3), a.squads?.[j] || 0]),
+  );
+  cards();
+  closeBox();
+}
+function commandPanel() {
+  pop(
+    "Command centre",
+    "<div class=lots>" +
+      btn("Select squad", "selectBox()") +
+      btn("Edit entire army", "subsetAll()") +
+      btn("Formation library", "library()") +
+      btn("School identity", "school()") +
+      btn(
+        "Full screen",
+        "document.documentElement.requestFullscreen();closeBox()",
+      ) +
+      btn("Focus view", "focusMode()") +
+      btn("Careers", "careers()") +
+      btn("Formation tools", "toolsBox()") +
+      "</div><p>Drag to draw troops. Shift-drag selects a rectangle. Use two fingers to zoom, or right-click to erase.</p>",
+  );
+}
+function focusMode() {
+  document.body.classList.toggle("focus");
+  closeBox();
+  dirty = true;
+}
+function subsetAll() {
+  subset = [];
+  squadMenu();
+}
+function school() {
+  let a = phase === "deploy" ? army : stored("school", {});
+  pop(
+    "Your school",
+    '<div class=form><label>School name<input maxlength=24 id=schoolName value="' +
+      esc(a.school || "") +
+      '"></label><label>Crest' +
+      select("crest", badges, Math.max(0, badges.indexOf(a.logo))) +
+      '</label></div><label>Match message<input id=quip maxlength=90 value="' +
+      esc(a.taunt || "") +
+      '"></label><p>Your opponent sees this after both armies lock in.</p>' +
+      btn("Save school", "setSchool()", "primary"),
+  );
+}
+const badges = ["🦉", "🐓", "🐉", "🏫", "🍎", "🐨", "⚡", "🦆"];
+function setSchool() {
+  let a = {
+    school: $("schoolName").value.trim(),
+    logo: badges[+$("crest").value],
+    taunt: $("quip").value,
+  };
+  save("school", a);
+  if (phase === "deploy") {
+    Object.assign(army, a);
+    updateArmy();
+  }
+  closeBox();
+}
+function careers() {
+  let s = room.next || room.state;
+  if (!s.careers) return notice("Start a new series for careers");
+  pop(
+    "Hall of fame",
+    [0, 1]
+      .map((i) => {
+        let all = Object.values(s.careers[i]).sort((a, b) => b.kos - a.kos);
+        return (
+          '<h3 class="' +
+          (i ? "red" : "blue") +
+          '">' +
+          esc(room.names[i] || "Open seat") +
+          "</h3>" +
+          all
+            .slice(0, 12)
+            .map(
+              (a) =>
+                "<p>" +
+                esc(a.name) +
+                " · " +
+                a.kos +
+                " KOs · " +
+                a.played +
+                " matches · " +
+                (a.alive >= 3 ? "Legend" : a.alive ? "Veteran" : "Rookie") +
+                (a.rival ? " · Rival " + esc(a.rival) : "") +
+                "</p>",
+            )
+            .join("") +
+          "<small>Memorial wall</small><p>" +
+          all
+            .filter((a) => a.deaths)
+            .slice(0, 10)
+            .map((a) => esc(a.name) + " ×" + a.deaths)
+            .join(", ") +
+          "</p>"
+        );
+      })
+      .join(""),
+  );
+}
+function headline() {
+  let r = film.result;
+  const names = room.armies.map((a, i) =>
+    esc((a.logo || "") + " " + (a.school || room.names[i])),
+  );
+  pop(
+    "The Staffroom Times",
+    "<div class=paper><small>Sport / Round " +
+      room.turn +
+      " · " +
+      maps[room.state.map] +
+      "</small><h2>" +
+      (r.winner < 0
+        ? "Staff meeting ends in stalemate"
+        : names[r.winner] + " claims victory") +
+      "</h2><p>" +
+      esc(r.mvp) +
+      " earned employee of the match with " +
+      r.damage +
+      " damage. " +
+      r.fallen +
+      " absences have been referred to administration.</p>" +
+      names
+        .map(
+          (n, i) =>
+            "<p><b>" +
+            n +
+            "</b> · " +
+            cost(room.armies[i]) +
+            " credits · " +
+            (i === r.winner
+              ? "A+"
+              : r.winner < 0
+                ? "B"
+                : "Requires improvement") +
+            "<br>" +
+            esc(room.armies[i].taunt || "No comment.") +
+            "</p>",
+        )
+        .join("") +
+      "</div>" +
+      standings(room.next) +
+      btn("Careers", "careers()") +
+      " " +
+      btn("Results", "results()"),
+  );
+}
+function archive() {
+  let matches = stored("records"),
+    day = new Date().toLocaleDateString(),
+    today = matches.filter((m) => m.day === day),
+    won = today.filter((m) => m.win).length;
+  pop(
+    "School report",
+    "<small>" +
+      esc(day) +
+      "</small><h2>" +
+      won +
+      " wins from " +
+      today.length +
+      " matches</h2><p>Daily challenge · Win with at least one " +
+      factions[new Date().getDate() % 15] +
+      " unit. " +
+      (today.some((m) => m.challenge) ? "✓ Complete" : "In progress") +
+      "</p><div class=mode>Achievements · " +
+      [
+        matches.length && "First bell",
+        matches.some((m) => m.win) && "First win",
+        matches.some((m) => m.sweep) && "Clean sweep",
+        matches.length >= 10 && "Perfect attendance",
+      ]
+        .filter(Boolean)
+        .join(" · ") +
+      "</div><p>Head to head on this browser</p>" +
+      [...new Set(matches.map((m) => m.rival))]
+        .map(
+          (n) =>
+            "<p>" +
+            esc(n) +
+            " · " +
+            matches.filter((m) => m.rival === n && m.win).length +
+            " W / " +
+            matches.filter((m) => m.rival === n && !m.win && !m.draw).length +
+            " L</p>",
+        )
+        .join("") +
+      matches
+        .slice(0, 40)
+        .map(
+          (m) =>
+            "<div class=prize>" +
+            esc(m.day + " · " + m.rival) +
+            "<b>" +
+            (m.win ? "W" : m.draw ? "D" : "L") +
+            " · " +
+            esc(m.map) +
+            "</b></div>",
+        )
+        .join(""),
+  );
+}
+function record() {
+  if (room.viewer) return;
+  let matches = stored("records"),
+    id = (room.solo ? room.run : room.code) + "-" + room.turn;
+  if (matches.some((m) => m.id === id)) return;
+  let i = room.side,
+    a = room.armies[i],
+    win = film.result.winner === i,
+    d = new Date();
+  save("records", [
+    {
+      id,
+      win,
+      draw: film.result.winner < 0,
+      day: d.toLocaleDateString(),
+      challenge:
+        win && a.list.some((v) => spec(a, v[0]).f === d.getDate() % 15),
+      sweep: win && film.result.alive[i] >= a.list.length,
+      rival: room.names[1 - i],
+      map: maps[room.state.map],
+    },
+    ...matches,
+  ]);
+}
+function social() {
+  pop(
+    "Match room",
+    "<p>" +
+      [0, 1]
+        .map(
+          (i) =>
+            esc(room.names[i]) +
+            " · " +
+            esc(room.reactions?.[i] || "No reaction"),
+        )
+        .join("<br>") +
+      '</p><div class="row wrap">' +
+      ["😂", "👏", "🤯", "Rematch!"]
+        .map((v, i) => btn(v, "react(" + i + ")"))
+        .join("") +
+      btn("Refresh", "react(-1)") +
+      "</div><p>Start a synchronised replay. Anyone signed in with your invite can view both armies and match messages for 15 minutes.</p>" +
+      btn("Start screening and copy link", "screening()", "primary"),
+  );
+}
+async function react(i) {
+  let r = await db(i < 0 ? "get" : "react", {
+    code: room.code,
+    turn: room.turn,
+    reaction: ["😂", "👏", "🤯", "Rematch!"][i],
+  });
+  room.reactions = r.reactions;
+  social();
+}
+async function screening() {
+  let r = await db("screen", { code: room.code, turn: room.turn });
+  await navigator.clipboard.writeText(
+    location.origin + location.pathname + "#screen-" + r.invite,
+  );
+  freeView();
+  $("speed").value = 2;
+  speed = 1;
+  restart();
+  notice("Invite copied · 15 minutes");
+}
+const traits13 = {
+  tint: ["Team", "Sunset", "Lime", "Purple"],
+  hair: ["Plain", "Spikes", "Bun", "Fringe"],
+  eyes: ["Plain", "Glasses", "Visor", "Monocle"],
+  gear: ["Basic", "Cape", "Backpack", "Headphones"],
+  build: ["Regular", "Tall", "Stocky", "Big head"],
+  gait: ["Walk", "Skip", "Waddle", "Glide"],
+  mind: ["Adaptive", "Flanker", "Protector", "Tactician"],
+  gift: ["None", "Shield", "Sprint", "Heal"],
+  bonus: ["None", "Slow", "Stun", "Launch"],
+};
+async function shareUnit() {
+  await navigator.clipboard.writeText(JSON.stringify(readUnit()));
+  notice("Design copied. Paste it into Import on another laptop.");
+}
+function importUnit() {
+  try {
+    let a = custom(JSON.parse($("blueprint").value));
+    storeUnit(a);
+    creator();
+  } catch {
+    notice("Paste a valid design");
+  }
+}
+function storeUnit(a) {
+  save("custom", a);
+  save("closet", [a, ...stored("closet").filter((v) => v.name !== a.name)]);
+  if (phase === "deploy") {
+    push();
+    army.custom = a;
+    switchFac(16);
+  }
+}
+function dress() {
+  let a = stored("closet")[+$("closet").value - 1];
+  if (a) {
+    storeUnit(a);
+    creator();
+  }
+}
+function trial() {
+  let u = readUnit();
+  custom(u);
+  storeUnit(u);
+  if (phase === "deploy") {
+    notice("Saved. Use Training in the lobby creator to keep this formation.");
+    return;
+  }
+  let a = fresh(),
+    b = fresh();
+  a.list = [[-1, 5, 0, 0]];
+  b.list = [
+    [4, 5, 0, 0],
+    [1, 7, 2, 0],
+  ];
+  accept({
+    solo: true,
+    run: crypto.randomUUID(),
+    state: state(0, 7, 5000),
+    turn: 1,
+    latest: 1,
+    code: "SOLO",
+    names: ["Training", "Practice"],
+    side: 0,
+    teams: [a, b],
+    locked: [false, false],
+    armies: [null, null],
+  });
+  confirmBattle();
+}
+function graphics() {
+  local.rate = cap =
+    +$("fps").value === 0 ? 24 : +$("fps").value === 1 ? 40 : 60;
+  local.potato = +$("potato").value;
+  economy = local.potato === "1";
+  local.optimise = +$("auto").value;
+  auto = local.optimise !== "0";
+  low(quality || economy, economy);
+  dirty = true;
+}
+
 Object.assign(window, {
+  act,
+  refreshPrep,
+  catalogue,
+  filterUnits,
+  starUnit,
+  recruit,
+  commandPanel,
+  selectBox,
+  subsetAll,
+  editSquad,
+  library,
+  restore,
+  keepArmy,
+  recall,
+  focusMode,
+  school,
+  setSchool,
+  careers,
+  archive,
+  headline,
+  social,
+  react,
+  screening,
+  shareUnit,
+  importUnit,
+  dress,
+  trial,
+  graphics,
   desk,
   inspectUnit,
   markTime,

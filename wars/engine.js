@@ -1,4 +1,169 @@
 // Fixed steps, seeded randomness and fixed-point positions keep server and replay in sync.
+export const edge = (id) => (id >= 22 ? 18 : 14);
+export const campus = [
+  "School Playground",
+  "Shopping Centre",
+  "School Hall",
+  "Rooftop Rumble",
+  "Beach Excursion",
+  "Giant Staffroom",
+  "School Camp",
+  "Australian Outback",
+  "Medieval Castle",
+  "Trampoline Park",
+  "Airport",
+  "School Car Park",
+];
+export const terrainTips = [
+  "Swings knock passing units aside",
+  "Escalators pull units up the central aisles",
+  "The stage collapses after 12 seconds",
+  "Mind the gaps between roofs",
+  "Waves pull teams toward the sea",
+  "Coffee spills erupt around the tables",
+  "Tree falls scatter nearby squads",
+  "Emus stampede through the centre",
+  "The castle gate gives way after 10 seconds",
+  "Bounce pads launch units",
+  "Conveyors move units sideways",
+  "Traffic sweeps along the central lane",
+];
+export const bosses = [
+  "Regional Director",
+  "Inspector",
+  "Infinite Photocopier",
+  "Relief Teacher",
+  "School Bus",
+  "Megachicken",
+  "Curriculum Coordinator",
+  "Giant Kindergarten Teacher",
+  "IT Overlord",
+  "Education Minister",
+];
+export const tricks = [
+  "Calls principals",
+  "Silences abilities",
+  "Copies allies",
+  "Changes role",
+  "Ploughs through crowds",
+  "Hatches chicks",
+  "Scrambles rivals",
+  "Throws squads",
+  "Hijacks bots",
+  "Cuts next budget",
+];
+export const formats = [
+  "School Wars",
+  "King of the Hill",
+  "Protect the Principal",
+  "Mystery Army",
+  "Evolution",
+  "Boss Rush",
+  "Battle Royale",
+  "Auction",
+  "Defend the School",
+  "Sudden Death",
+  "Clone Wars",
+  "Underdog",
+  "Draft",
+];
+export const guides = [
+  "Claim 54 districts. Take turns choosing a target. Save your formation for defence. A final showdown on day two decides the championship.",
+  "Hold the centre for 15 seconds or lead on time.",
+  "Keep your gold-crowned Principal alive.",
+  "Your roster is drawn at lock-in. Placement and orders stay yours.",
+  "Survivors earn health and power. Reuse their unit type and slot.",
+  "Boss waves join both sides every 12 seconds. Survive longer than your rival.",
+  "Two roaming computer patrols attack both schools.",
+  "Bid on four elite recruits. Only the winner can deploy each lot. Basic staff stay available.",
+  "Blue defends the school for 45 seconds. Red must knock down the keep.",
+  "The safe zone shrinks every second.",
+  "Choose one unit type and fill your ranks.",
+  "Each consecutive defeat grants an extra 350 credits.",
+  "Alternate picks from a shared pool. Deploy only your three chosen types.",
+];
+export function prepare(s) {
+  s.revision = 0;
+  s.picks = [[], []];
+  s.bids = [0, 0];
+  s.actor = (s.round - 1) % 2;
+  s.phase = "";
+  if (s.mode === 4) {
+    if (s.round === 1) {
+      s.lands = Array.from({ length: 54 }, (_, j) =>
+        j % 9 === 0 ? 0 : j % 9 === 8 ? 1 : -1,
+      );
+      s.build = [[], []];
+      s.garrisons = {};
+      s.started = Date.now();
+      s.last = s.started;
+    }
+    s.phase = "attack";
+    s.target = -1;
+  }
+  if (s.mode === 16 || s.mode === 11) {
+    s.phase = s.mode === 16 ? "draft" : "bid";
+    s.pool = Array.from({ length: 10 }, (_, j) =>
+      s.mode === 16 ? (s.round * 13 + j * 7) % 60 : 90 + ((s.round + j) % 10),
+    );
+    s.offer = 0;
+    s.lot = 0;
+  }
+  return s;
+}
+export function decide(state, i, choice, now = Date.now()) {
+  let s = structuredClone(state);
+  if (!s.phase || i !== s.actor || !Number.isInteger(choice))
+    throw Error("Wait for the other school.");
+  if (s.phase === "attack") {
+    if (choice === 54) {
+      if (now - s.started < 86400000)
+        throw Error("Championship opens after 24 hours.");
+      s.final = true;
+      s.map = 30;
+    } else {
+      if (choice < 0 || choice >= 54 || s.lands[choice] === i)
+        throw Error("Choose a neutral or rival district.");
+      s.target = choice;
+      s.map = (choice + 22) % maps.length;
+    }
+    for (let j of [0, 1])
+      s.bank[j] = Math.min(
+        2400,
+        s.bank[j] +
+          Math.max(0, Math.floor((now - s.last) / 600000)) *
+            (25 + s.build[j].length * 5),
+      );
+    s.last = now;
+    s.phase = "";
+  } else if (s.phase === "draft") {
+    if (!s.pool.includes(choice)) throw Error("Pick from the pool.");
+    s.pool.splice(s.pool.indexOf(choice), 1);
+    s.picks[i].push(choice);
+    if (s.pool.length === 4) s.phase = "";
+  } else {
+    if (choice === 0) {
+      if (s.offer) {
+        s.picks[1 - i].push(s.pool[s.lot]);
+        s.bids[1 - i] += s.offer;
+      }
+      s.offer = 0;
+      if (++s.lot === 4) s.phase = "";
+    } else if (choice === 1 && s.bids[i] + s.offer + 50 <= s.budget - 200)
+      s.offer += 50;
+    else throw Error("Pass or keep 200 for deployment.");
+  }
+  s.actor = 1 - i;
+  s.revision++;
+  return s;
+}
+export function permitted(s, i, n) {
+  if (s.edition !== 13 && n >= 90) return false;
+  if (s.mode === 16) return s.picks[i].includes(n);
+  if (s.mode === 11 && n >= 90) return s.picks[i].includes(n);
+  return true;
+}
+
 export const factions = [
   "School staff",
   "Students",
@@ -22,6 +187,7 @@ export const factions = [
   "Mythic",
   "Playground",
   "Staffroom",
+  "Legends",
 ];
 export const roles = [
   // vitality, power, reach, pace, interval, size, cost, trait
@@ -181,6 +347,23 @@ export const units = [
     return u;
   }),
 ];
+units.push(
+  ...bosses.map((name, j) => ({
+    ...unit(
+      name,
+      22,
+      [4, 2, 1, 4, 17, 7, 2, 28, 20, 4][j],
+      510 + j * 12,
+      39,
+      1.55,
+      1.85,
+      j % 4,
+    ),
+    boss: j + 1,
+    cost: 750 + 25 * j,
+    trait: tricks[j],
+  })),
+);
 export const newUnits = 67;
 const keep = unit("Keep", 15, 13, 550, 16, 0, 1.5);
 export const orders = [
@@ -224,6 +407,7 @@ export const maps = [
   "Thunder Plains",
   "Jungle Ruins",
   "Moon Base",
+  ...campus,
 ];
 export const newMaps = 15;
 // Hazard zones are [x, z, radius, kind]. Maps 0–14 have none.
@@ -298,7 +482,7 @@ const worlds = [
     moon: true,
   },
 ];
-export const modes = ["Skirmish", "League", "Siege", "Conquest"];
+export const modes = ["Skirmish", "League", "Siege", "Conquest", ...formats];
 export const traits = ["No upgrade", "Research", "Fortify", "Supply"];
 export const designs = ["Crown", "Headband", "Horns", "Wizard hat"];
 export function custom(c) {
@@ -338,9 +522,43 @@ export function custom(c) {
         [0, 26, 60, 80, 50, 15, 95, 140][c.r]) /
         5,
     ) * 5;
+  for (let k of [
+    "tint",
+    "hair",
+    "gear",
+    "build",
+    "gait",
+    "mind",
+    "gift",
+    "bonus",
+    "eyes",
+  ])
+    u[k] = Number.isInteger(c[k]) && c[k] >= 0 && c[k] <= 3 ? c[k] : 0;
+  u.cost += (u.gift ? 80 : 0) + (u.bonus ? 65 : 0) + (u.mind ? 25 : 0);
   return u;
 }
 export function terrain(id) {
+  if (id >= 22) {
+    let j = id - 22,
+      blocks = [],
+      zones = [];
+    for (let sign of [-1, 1]) {
+      for (let z of [-4, 4])
+        blocks.push({
+          x: sign * (j === 8 ? 1 : 2.7),
+          z,
+          r: j === 8 ? 1.28 : 0.74,
+        });
+      if ([3, 7, 9, 5].includes(j))
+        zones.push({
+          x: sign * 4,
+          z: sign * 2,
+          r: 1.42,
+          k: j === 3 ? "pit" : j === 9 ? "ice" : "mud",
+        });
+    }
+    return { blocks, zones, river: j === 8, lanes: [0], wind: j === 3 };
+  }
   if (id >= newMaps) {
     let w = worlds[id - newMaps];
     return {
@@ -368,6 +586,8 @@ export function terrain(id) {
   return { river, lanes, blocks, zones: [] };
 }
 export function elevation(id, x, z) {
+  if (id === 23 || id === 24)
+    return Math.abs(x) < 4 && Math.abs(z) < 4 ? 0.54 : 0;
   return [0, 3, 5, 12, 20].includes(id)
     ? Math.max(
         0,
@@ -411,16 +631,19 @@ export function state(
   if (!Number.isInteger(rule) || !rules[rule]) throw Error("Invalid modifier");
   if (!modes[mode] || !maps[map] || ![1000, 1800, 3000, 5000].includes(budget))
     throw Error("Invalid rules");
-  return {
+  return prepare({
     mode,
+    careers: [{}, {}],
+    cuts: [0, 0],
+    streak: [0, 0],
     map,
     budget,
     manual: !!manual,
     rule,
     chaos: !!chaos,
-    edition: 8,
+    edition: 13,
     surprise:
-      chaos || rule === 10 || rule === 7
+      mode === 7 || chaos || rule === 10 || rule === 7
         ? crypto.getRandomValues(new Uint32Array(1))[0]
         : 0,
     round: 1,
@@ -433,13 +656,16 @@ export function state(
     ),
     target: 8,
     done: false,
-  };
+  });
 }
 export const funds = (s, i) =>
   s.rule === 9
     ? 1000000
     : s.budget +
-      s.bank[i] +
+      s.bank[i] -
+      (s.bids?.[i] || 0) -
+      (s.cuts?.[i] || 0) +
+      (s.mode === 4 ? s.lands.filter((t) => t === i).length * 35 : 0) +
       (s.mode === 3 ? s.lands.filter((n) => n === i).length * 45 : 0);
 export const spec = (a, n) => (n === -1 ? custom(a.custom) : units[n]);
 export const cost = (a) =>
@@ -449,7 +675,7 @@ export function valid(a, s, i) {
     !a ||
     !Array.isArray(a.list) ||
     !a.list.length ||
-    a.list.length > 80 ||
+    a.list.length > (s.edition === 13 ? 96 : 80) ||
     !Number.isInteger(a.power) ||
     !Number.isInteger(a.perk) ||
     !powers[a.power] ||
@@ -458,7 +684,7 @@ export function valid(a, s, i) {
     a.at < 1 ||
     a.at > 40
   )
-    throw Error("Choose 1–80 units and valid orders.");
+    throw Error("Choose 1–96 units and valid orders.");
   if (
     s.rule === 11 &&
     !i &&
@@ -467,8 +693,11 @@ export function valid(a, s, i) {
       !spec(a, a.list[0]?.[0])?.speed)
   )
     throw Error("Deploy one mobile giant on Blue.");
-  if ((!s.manual && a.power) || (a.perk && ![1, 3].includes(s.mode)))
+  if ((!s.manual && a.power) || (a.perk && ![1, 3, 4].includes(s.mode)))
     throw Error("That upgrade is disabled.");
+  if (s.phase) throw Error("Complete the pre-battle choices first.");
+  if (s.mode === 14 && new Set(a.list.map((v) => v[0])).size !== 1)
+    throw Error("Choose only one unit type.");
   let set = new Set();
   for (let row of a.list) {
     if (!Array.isArray(row) || row.length !== 4 || !row.every(Number.isInteger))
@@ -476,20 +705,29 @@ export function valid(a, s, i) {
     let [n, x, z, o] = row,
       key = x * 100 + z;
     if (
+      !permitted(s, i, n) ||
       !spec(a, n) ||
       !orders[o] ||
       x < 4 ||
-      x > 14 ||
+      x > edge(s.map) ||
       z < -7 ||
       z > 7 ||
       set.has(key) ||
-      (s.mode === 2 && x === 14 && !z)
+      ((s.mode === 2 || s.mode === 6 || (s.mode === 12 && !i)) &&
+        x === edge(s.map) &&
+        !z)
     )
       throw Error("Check placement and remove overlaps.");
     set.add(key);
   }
   if (cost(a) > funds(s, i)) throw Error("Over budget.");
   return {
+    school: String(a.school || "").slice(0, 24),
+    logo: String(a.logo || "").slice(0, 4),
+    taunt: String(a.taunt || "").slice(0, 90),
+    squads: a.list.map((v, j) =>
+      [0, 1, 2, 3].includes(a.squads?.[j]) ? a.squads[j] : 0,
+    ),
     list: a.list,
     custom: a.list.some((v) => v[0] === -1) ? custom(a.custom) : null,
     power: a.power,
@@ -497,11 +735,11 @@ export function valid(a, s, i) {
     perk: a.perk,
   };
 }
-export function advance(s, armies, winner) {
+export function advance(s, armies, winner, summary = {}) {
   let n = JSON.parse(JSON.stringify(s));
   n.round++;
   if (winner >= 0) n.score[winner]++;
-  if ([1, 3].includes(s.mode))
+  if ([1, 3, 4].includes(s.mode))
     for (let i of [0, 1]) {
       let a = armies[i],
         saved = funds(s, i) - cost(a);
@@ -530,6 +768,43 @@ export function advance(s, armies, winner) {
     n.target = pool[(s.round * 7) % pool.length].i;
     n.map = n.target % newMaps;
   }
+  if (s.edition === 13) {
+    for (let i of [0, 1]) {
+      n.cuts[i] = armies[1 - i].list.some((v) => v[0] === 99) ? 150 : 0;
+      n.streak[i] = winner === 1 - i ? s.streak[i] + 1 : 0;
+      if (s.mode === 15) n.bank[i] = Math.min(1750, n.streak[i] * 350);
+      if (s.mode === 4) {
+        if (winner === i && s.target >= 0) {
+          n.garrisons[s.target] = armies[i].list
+            .filter((v) => v[0] >= 0 && v[0] < 60)
+            .slice(0, 4)
+            .map((v) => v[0]);
+          n.lands[s.target] = i;
+          n.build[1 - i] = n.build[1 - i].filter((j) => j !== s.target);
+          n.build[i].push(s.target);
+        }
+        n.bank[i] += n.build[i].reduce((v, j) => v + [80, 55, 35][j % 3], 0);
+        n.done =
+          !!s.final || n.lands.filter((t) => t === i).length >= 48 || !!n.done;
+      }
+    }
+    for (let a of summary.roster || []) {
+      let c = (n.careers[a.i][a.key] ??= {
+        name: a.name,
+        kos: 0,
+        played: 0,
+        alive: 0,
+        deaths: 0,
+      });
+      c.played++;
+      c.kos += a.kills;
+      c.alive = a.hp ? c.alive + 1 : 0;
+      if (!a.hp) c.deaths++;
+      if (a.rival) c.rival = a.rival;
+    }
+    if (s.final) n.champion = winner;
+    if (!n.done) prepare(n);
+  }
   return n;
 }
 const clamp = (v, n) => Math.max(-n, Math.min(n, v)),
@@ -557,7 +832,10 @@ export function battle(s, armies, capture = true) {
     wreck = [],
     broken = [],
     spots = [],
-    freshGame = s.edition === 8;
+    modern = s.edition === 13,
+    hill = [0, 0],
+    timeline = [],
+    freshGame = s.edition >= 8;
   const note = (label, a, rank = 2, kind = -1) => {
     if (capture)
       show.push({ tick, label, id: a.id, x: a.x, z: a.z, rank, kind });
@@ -618,14 +896,240 @@ export function battle(s, armies, capture = true) {
     });
   }
   for (let i = 0; i < 2; i++) {
-    if (s.mode === 2) add(i, keep, sign(i) * 14, 0);
-    for (let [n, x, z, o] of armies[i].list)
-      add(i, spec(armies[i], n), sign(i) * x, z, o);
+    if (s.mode === 4 && s.lands[s.target] === i)
+      for (let [idx, u] of (s.garrisons[s.target] || []).entries())
+        add(i, units[u], sign(i) * 13, -6 + idx * 4, 6);
+    if (s.mode === 6)
+      add(
+        i,
+        { ...units[2], leader: true, hp: 410, speed: 0.55 },
+        sign(i) * edge(s.map),
+        0,
+        1,
+      );
+    if (s.mode === 12 && !i) add(i, { ...keep, hp: 850 }, -edge(s.map), 0);
+    if (s.mode === 2) add(i, keep, sign(i) * edge(s.map), 0);
+    let count = {};
+    for (let [j, [n, x, z, o]] of armies[i].list.entries()) {
+      if (!modern) {
+        add(i, spec(armies[i], n), sign(i) * x, z, o);
+        continue;
+      }
+      if (s.mode === 7) n = Math.floor(rand() * 60);
+      let v = spec(armies[i], n),
+        seq = (count[n] = (count[n] || 0) + 1),
+        key = n + "." + seq,
+        c = s.careers[i][key],
+        veteran = c?.alive || 0,
+        title = [
+          "Darren",
+          "Jules",
+          "Bev",
+          "Kiran",
+          "Val",
+          "Lee",
+          "Kim",
+          "Sam",
+          "Jess",
+          "Gus",
+          "Mel",
+          "Jo",
+          "Ash",
+          "Rory",
+          "Kit",
+          "Ali",
+        ][(n * 11 + seq * 5 + i * 3 + (s.map % 2) + 32) % 16];
+      let scale =
+        1 +
+        Math.min(5, veteran) * (s.mode === 8 ? 0.16 : s.mode === 4 ? 0.045 : 0);
+      let mind = v.mind || (seq + n + i) % 4;
+      add(
+        i,
+        {
+          ...v,
+          key,
+          title: c?.name || title + " the " + v.name,
+          veteran,
+          mind,
+          squad: armies[i].squads?.[j] || 0,
+          hp: Math.round(v.hp * scale),
+          dmg: Math.round(v.dmg * scale),
+        },
+        sign(i) * x,
+        z,
+        o,
+      );
+      if (v.boss) note(v.name + " enters the arena", all.at(-1), 6);
+    }
   }
   const sq = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
   function flash(a, b, style, time = 4) {
     if (capture) bursts.push([tick, a.x, a.z, b.x, b.z, a.i, style, time]);
   }
+  function schoolTick(teams, alive) {
+    if (s.mode === 9 && tick % 120 === 1 && all.length < 220)
+      for (let i of [0, 1]) {
+        let boss = units[90 + ((s.round + Math.floor(tick / 120) + i) % 10)];
+        add(i, boss, sign(i) * 8, 0);
+        note("Boss wave · " + boss.name, all.at(-1), 7);
+      }
+    if (s.mode === 10)
+      for (let side of [-1, 1]) {
+        let pack = {
+          x: Math.sin(tick * 0.04) * 6 * side,
+          z: side * (6 - (tick % 120) * 0.1),
+        };
+        if (capture) timeline.push({ ...pack, side, tick });
+        if (tick % 8 === 0)
+          for (let a of near(alive, pack, 6)) {
+            burn(a, 24);
+            a.vz -= side * 0.4;
+          }
+      }
+    if (s.map === 30 && tick === 100) note("Gates open", { x: 0, z: 0 }, 6);
+    if (s.map === 24 && tick === 120) note("Stage collapse", { x: 0, z: 0 }, 7);
+    for (let a of alive) {
+      if (!a.hp) continue;
+      if (
+        s.mode === 13 &&
+        tick % 5 === 0 &&
+        Math.hypot(a.x, a.z) > Math.max(1, 17 - tick * 0.04)
+      )
+        burn(a, 14);
+      if (a.speed) {
+        if (
+          a.mind &&
+          tick % 4 === 0 &&
+          shells.some(([t, x, z]) => t - tick < 7 && sq(a, { x, z }) < 3)
+        )
+          a.vz += a.z > 0 ? -0.45 : 0.45;
+        if (a.leader || a.boss || a.veteran >= 3) {
+          if (tick % 65 === 0)
+            for (let v of near(teams[a.i], a, 9)) v.rush = tick + 9;
+        }
+        let mid = Math.abs(a.x) < 2;
+        if (
+          s.map === 22 &&
+          mid &&
+          Math.abs(a.z - 3 * Math.sin(tick * 0.15)) < 0.7
+        )
+          a.vx += 0.33 * Math.sign(a.x || 1);
+        if (s.map === 23 && mid) a.vz += 0.07 * Math.sign(a.x || 1);
+        if (s.map === 24 && tick === 120 && Math.abs(a.x) < 4) {
+          a.vy = 0.65;
+          burn(a, 32);
+        }
+        if (s.map === 26 && tick % 80 < 14) a.vz += 0.105;
+        if (s.map === 27 && tick % 60 === 0 && Math.abs(a.x) < 4) {
+          burn(a, 19);
+          a.vy = 0.48;
+          flash(a, a, 7);
+        }
+        if (s.map === 28 && tick % 65 === 0 && mid) {
+          a.stun = tick + 13;
+          burn(a, 13);
+        }
+        if (
+          (s.map === 29 || s.map === 33) &&
+          Math.abs(a.z - ((tick % 80) * 0.2 - 8)) < 0.4 &&
+          mid
+        ) {
+          a.vx += 0.6;
+          a.vy = 0.38;
+          burn(a, 10);
+        }
+        if (s.map === 30 && mid && tick < 100) a.x = sign(a.i) * 2;
+        if (s.map === 31 && !a.y && tick % 20 === 0) {
+          a.vy = 0.69;
+          a.vx += a.dir * 0.48;
+        }
+        if (s.map === 32 && Math.abs(a.z) < 2)
+          a.vx += 0.1 * Math.sign(a.z || 1);
+      }
+      if (a.gift && tick % 56 === 1) {
+        if (a.gift === 1) a.shield = 35;
+        if (a.gift === 2) a.rush = tick + 18;
+        if (a.gift === 3)
+          for (let b of near(teams[a.i], a, 6))
+            b.hp = Math.min(b.max, b.hp + 15);
+      }
+      if (a.bonus && tick % 74 === 4)
+        for (let b of near(teams[1 - a.i], a, 10)) {
+          if (a.bonus === 1) b.slow = tick + 20;
+          if (a.bonus === 2) b.stun = tick + 6;
+          if (a.bonus === 3) b.vy = 0.45;
+        }
+      if (!a.boss || a.quiet > tick || a.stun > tick || tick % 65 !== 16)
+        continue;
+      let rivals = teams[1 - a.i]
+          .filter((v) => v.hp && v.speed)
+          .sort((b, c) => sq(a, b) - sq(a, c)),
+        b = rivals[0];
+      if (!b) continue;
+      let spawn = (u) => {
+        if (all.length < 222) add(a.i, u, a.x, a.z);
+      };
+      note(a.name + " · " + tricks[a.boss - 1], a, 5);
+      flash(a, a, 8);
+      switch (a.boss) {
+        case 1:
+          spawn(units[2]);
+          break;
+        case 2:
+          for (let v of rivals.slice(0, 8)) v.skill = v.quiet = tick + 32;
+          break;
+        case 3: {
+          let u = near(teams[a.i], a, 36).find((v) => !v.boss && v.speed);
+          if (u)
+            spawn({
+              ...u,
+              key: null,
+              hp: u.max,
+              threat: null,
+              target: null,
+              dead: null,
+            });
+          break;
+        }
+        case 4: {
+          let u = units[Math.floor(rand() * 60)];
+          a.r = u.r;
+          a.range = u.range;
+          a.dmg = u.dmg * 2;
+          a.speed = u.speed;
+          a.f = u.f;
+          break;
+        }
+        case 5:
+          a.rush = tick + 34;
+          a.vx = -sign(a.i) * 2;
+          break;
+        case 6:
+          for (let j = 0; j < 4; j++) spawn(units[44]);
+          break;
+        case 7:
+          for (let j = 0; j + 1 < Math.min(10, rivals.length); j += 2) {
+            let x = rivals[j],
+              y = rivals[j + 1];
+            [x.x, y.x] = [y.x, x.x];
+            [x.z, y.z] = [y.z, x.z];
+          }
+          break;
+        case 8:
+          for (let v of near(rivals, a, 9)) harm(v, a, 22, 2.4);
+          break;
+        case 9: {
+          let bot = rivals.find((v) => v.f === 10);
+          if (bot && all.length < 222) {
+            spawn(units.find((u) => u.name === bot.name) || units[40]);
+            burn(bot, bot.hp);
+          }
+          break;
+        }
+      }
+    }
+  }
+
   function harm(b, a, d, push = 0, from = a) {
     if (b.hp <= 0) return;
     if (moon || rule === 1) push *= 1.5;
@@ -662,6 +1166,7 @@ export function battle(s, armies, capture = true) {
       }
     }
     if (capture) hits.push([tick, a.id, b.id, Math.min(dealt, b.hp)]);
+    if (modern && b.i !== a.i) b.threat = a.id;
     a.damage += Math.min(dealt, b.hp);
     b.hp = Math.max(0, b.hp - dealt);
     b.hit = tick;
@@ -676,6 +1181,12 @@ export function battle(s, armies, capture = true) {
         );
     }
     if (!b.hp) {
+      if (modern && (b.leader || b.boss || b.name === "Principal"))
+        for (let v of all)
+          if (v.i === b.i && v.hp && v.speed && sq(v, b) < 15) {
+            v.vx += sign(v.i) * 0.6;
+            v.stun = tick + 6;
+          }
       a.kills++;
       b.dead = tick;
       events.push([tick, a.id, b.id]);
@@ -798,7 +1309,7 @@ export function battle(s, armies, capture = true) {
     for (let a of all) if (a.hp > 0) teams[a.i].push(a);
     if (rule === 12 && tick % 85 === 0 && tick < 360)
       for (let i of [0, 1])
-        for (let j = -2; j <= 2 && all.length < 194; j++) {
+        for (let j = -2; j <= 2 && all.length < (modern ? 222 : 194); j++) {
           add(i, units[(tick + j + 7) % 60], sign(i) * 13, j * 2);
           if (!j) note("Reinforcements arrive", all.at(-1), 4);
         }
@@ -809,7 +1320,7 @@ export function battle(s, armies, capture = true) {
         let v = pool[Math.floor(rand() * pool.length)];
         note(disasters[kind], v, 8, kind);
         if (kind === 3)
-          for (let j = 0; j < 20 && all.length < 194; j++)
+          for (let j = 0; j < 20 && all.length < (modern ? 222 : 194); j++)
             add(j % 2, units[44], sign(j % 2) * 7, (j % 10) - 5);
         for (let b of pool) {
           let close = sq(v, b) < 16;
@@ -913,6 +1424,7 @@ export function battle(s, armies, capture = true) {
         a.guard = guards.some((b) => sq(a, b) < 12 && b !== a);
     }
     let alive = teams.flat();
+    if (modern) schoolTick(teams, alive);
     for (let j = 0; j < alive.length; j++) {
       let a = alive[tick % 2 ? j : alive.length - j - 1];
       if (!a.hp) continue;
@@ -920,7 +1432,7 @@ export function battle(s, armies, capture = true) {
         (a.r === 7 || a.r === 12) &&
         tick % 66 === 0 &&
         tick <= 330 &&
-        all.length < 194
+        all.length < (modern ? 222 : 194)
       )
         add(a.i, units[a.r === 7 ? 28 : 4], a.x, a.z + 0.4);
       if (a.jump) {
@@ -969,7 +1481,7 @@ export function battle(s, armies, capture = true) {
               }
               break;
             case "Kindergarten Teacher":
-              for (let j = -1; j <= 1 && all.length < 194; j++)
+              for (let j = -1; j <= 1 && all.length < (modern ? 222 : 194); j++)
                 add(
                   a.i,
                   {
@@ -988,7 +1500,7 @@ export function battle(s, armies, capture = true) {
                 let bot = all.find(
                   (v) => !v.hp && v.i === a.i && v.f === 10 && !v.reboot,
                 );
-                if (bot && all.length < 194) {
+                if (bot && all.length < (modern ? 222 : 194)) {
                   bot.reboot = true;
                   add(
                     a.i,
@@ -1054,12 +1566,20 @@ export function battle(s, armies, capture = true) {
                 : a.order === 5
                   ? 1 / v.size ** 2
                   : 1);
+          if (modern) {
+            if (v.id === a.threat) r *= 0.56;
+            if (a.mind === 1 && v.range > 3) r *= 0.55;
+            if (a.mind === 2 && all[v.target]?.hp && all[v.target].range > 3)
+              r *= 0.35;
+            if (a.mind === 3 && teams[a.i][0]?.target === v.id) r *= 0.65;
+          }
           if (r < rank) {
             rank = r;
             b = v;
           }
         }
       if (!b) continue;
+      if (modern) a.target = b.id;
       let waiting =
         (a.order === 1 && tick < 200) || (a.order === 8 && tick < 50);
       if (a.r === 16 && tick >= a.skill && !waiting) {
@@ -1074,7 +1594,7 @@ export function battle(s, armies, capture = true) {
         }
         if (far) {
           let gap = Math.sqrt(best),
-            x1 = clamp(far.x - ((far.x - a.x) / gap) * 0.7, 14.6),
+            x1 = clamp(far.x - ((far.x - a.x) / gap) * 0.7, edge(s.map) + 0.6),
             z1 = clamp(far.z - ((far.z - a.z) / gap) * 0.7, 7.6);
           a.jump = [tick, 9, a.x, a.z, x1, z1];
           a.skill = tick + 75;
@@ -1093,7 +1613,7 @@ export function battle(s, armies, capture = true) {
         if (gap > 2.2 && gap < 9) {
           a.hide = tick + 12;
           flash(a, a, 16, 5);
-          a.x = fix(clamp(b.x + ((b.x - a.x) / gap) * 0.8, 14.6));
+          a.x = fix(clamp(b.x + ((b.x - a.x) / gap) * 0.8, edge(s.map) + 0.6));
           a.z = fix(clamp(b.z + ((b.z - a.z) / gap) * 0.8, 7.6));
           a.face = Math.atan2(b.x - a.x, b.z - a.z);
           a.skill = tick + 60;
@@ -1181,6 +1701,32 @@ export function battle(s, armies, capture = true) {
         x = 0;
         z = a.order === 2 ? -6 : 6;
       }
+      if (modern) {
+        if (a.mind === 1 && Math.abs(a.x) > 4 && a.order === 0)
+          z = a.id % 2 ? 4 : -4;
+        if (
+          a.mind === 2 &&
+          a.range > 3 &&
+          a.hp < a.max * 0.45 &&
+          blocks.length
+        ) {
+          let o = blocks[a.id % blocks.length];
+          if (!o.gone) {
+            x = o.x + sign(a.i);
+            z = o.z;
+          }
+        }
+        if (a.mind === 3 && a.hp < a.max * 0.24 && tick < 140)
+          x = sign(a.i) * 10;
+        if (s.mode === 5 && Math.hypot(a.x, a.z) > 2) {
+          x = 0;
+          z = 0;
+        }
+        if (a.order === 6 && tick < 90) {
+          x = sign(a.i) * 4;
+          z = Math.max(-7, Math.min(7, (a.id % 15) - 7));
+        }
+      }
       if (a.order === 7 && a.hp < a.max * 0.3 && tick < 170) x = sign(a.i) * 13;
       if (river && Math.abs(a.x) > 1.1 && a.x * x <= 0) {
         let lane = lanes.reduce((n, k) =>
@@ -1199,7 +1745,10 @@ export function battle(s, armies, capture = true) {
         (a.order === 1 && tick < 200) ||
         (a.order === 8 && tick < 50) ||
         (a.order === 6 && Math.abs(a.x - a.start) > 3 && tick < 140);
-      if (d > range && !hold) {
+      if (
+        (d > range || (s.mode === 5 && Math.hypot(a.x, a.z) > 2.6)) &&
+        !hold
+      ) {
         let pace =
           a.speed *
           0.1 *
@@ -1250,7 +1799,7 @@ export function battle(s, armies, capture = true) {
           a.flight = Math.max(a.flight || 0, force);
           a.stun = Math.max(a.stun || 0, tick + 4);
         }
-        if (Math.abs(a.x + a.vx) > 14.6) a.vx *= -0.75;
+        if (Math.abs(a.x + a.vx) > edge(s.map) + 0.6) a.vx *= -0.75;
         if (Math.abs(a.z + a.vz) > 7.6) a.vz *= -0.75;
       }
       a.x += a.vx;
@@ -1325,7 +1874,7 @@ export function battle(s, armies, capture = true) {
           fallen++;
         } else a.x = Math.sign(a.x || 1) * 1.02;
       }
-      a.x = fix(clamp(a.x, 14.6));
+      a.x = fix(clamp(a.x, edge(s.map) + 0.6));
       a.z = fix(clamp(a.z, 7.6));
     }
     while (cursor < events.length) {
@@ -1340,7 +1889,12 @@ export function battle(s, armies, capture = true) {
           burn(b, 32);
         }
       }
-      if (rule === 8 && k >= 0 && v.speed && all.length < 194) {
+      if (
+        rule === 8 &&
+        k >= 0 &&
+        v.speed &&
+        all.length < (modern ? 222 : 194)
+      ) {
         add(all[k].i, units[28], v.x, v.z);
         note("Infection spreads", v);
       }
@@ -1378,17 +1932,57 @@ export function battle(s, armies, capture = true) {
       for (let v of all)
         if (v.born === tick && v.hp && s.mode !== 2 && v.dmg)
           values[v.i] += v.hp;
+    if (s.mode === 5) {
+      let p = teams.map(
+        (t) =>
+          t.filter((a) => a.hp && a.speed && sq(a, { x: 0, z: 0 }) < 9).length,
+      );
+      if (p[0] !== p[1]) hill[+(p[1] > p[0])]++;
+      if (capture) timeline.push([...hill]);
+      if (
+        Math.max(...hill) >= 150 ||
+        tick === 600 ||
+        ((!values[0] || !values[1]) && hill[0] !== hill[1])
+      ) {
+        values = [...hill];
+        if (tick < 600) values[+(hill[0] > hill[1])] = 0;
+      }
+    }
+    if (s.mode === 6)
+      values = teams.map((t) => t.find((a) => a.leader)?.hp || 0);
+    if (s.mode === 12) {
+      values[0] = all[0].hp;
+      if (tick === 450 && values[0]) values[1] = 0;
+    }
     if (tick % 2 === 0) snap();
     if (!values[0] || !values[1] || tick === 600) {
       winner = values[0] === values[1] ? -1 : values[0] > values[1] ? 0 : 1;
       if (!values[0] || !values[1])
         reason = s.mode === 2 ? "Keep fell" : "Last squad standing";
+      if (s.mode === 5)
+        reason = "Hill control · " + hill.map((n) => n / 10 + "s").join(" – ");
+      if (s.mode === 6) reason = "Principal protection";
+      if (s.mode === 12) reason = values[0] ? "School defended" : "School fell";
       if (tick % 2) snap();
       break;
     }
   }
   let mvp = all.reduce((a, b) => (a.damage >= b.damage ? a : b));
   let result = {
+    ...(modern
+      ? {
+          roster: all
+            .filter((a) => a.key)
+            .map((a) => ({
+              key: a.key,
+              i: a.i,
+              name: a.title,
+              hp: a.hp,
+              kills: a.kills,
+              rival: all[a.threat]?.title || "",
+            })),
+        }
+      : {}),
     winner,
     reason,
     tick,
@@ -1403,6 +1997,7 @@ export function battle(s, armies, capture = true) {
     result,
     all,
     frames,
+    timeline,
     events,
     bursts,
     show,

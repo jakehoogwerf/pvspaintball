@@ -2,6 +2,18 @@
 
 [Play on GitHub Pages](https://jakehoogwerf.github.io/pvspaintball/)
 
+## School Wars and the command centre
+
+Choose School Wars for a persistent online series. Blue and Red alternate choosing one of 54 districts. Captures add bank income and leave up to four standard defenders. Orders lets you invest in team upgrades. Income accrues in ten-minute steps and is credited when the next district is chosen. After 24 hours either side on its turn can choose a championship instead. A school that reaches 48 districts wins early. Solo uses the same rules for one browser session.
+
+Draft and Auction have an asynchronous pick phase. Check My battles to resume. Battle Royale uses two roaming computer patrols while keeping the two player seats. The 12 campus arenas have wider deployment areas and support up to 96 pieces per side, as do the original arenas in new rooms. The original arenas retain their original dimensions.
+
+Use Find to search and favourite units. Shift-drag a rectangle, or use Command then Select squad to set colours, orders, rotate, or duplicate the selection. Command also opens saved formations and school identity. Training in the lobby creator runs a solo match. Copy design shares a design as text. A formation uses one custom design at a time.
+
+Careers track the unit type and its position among copies of that type within the series. Report tracks viewed battles, challenges and achievements on this browser. School messages are visible after resolution. Room chat offers reactions and a 15-minute screening link for signed-in spectators. Shared screenings open at the elapsed playback time and allow independent playback controls.
+
+Apply wars/schools.sql after wars/schema.sql. Publish the matching engine with the pd-battles function before deploying the browser bundle. Run node wars/school.test.js for modes, state transitions and a 192-unit simulation.
+
 A silent 3D auto battler for two teachers. Use Chrome or Edge with WebGL 2. Try **Solo sandbox** without a login, or sign in with your existing paintball recovery key. Save your private key when registering. Share only the eight-character room code.
 
 1. Choose **Host a battle**, then send the room code to your opponent. They select **Join a room**.
