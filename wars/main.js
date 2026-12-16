@@ -17,6 +17,7 @@ import {
   traits,
   custom,
   designs,
+  newUnits,
 } from "./engine.js";
 import { draw, ground, orbit, magnify, reset, pick, low } from "./view.js";
 const $ = (id) => document.getElementById(id),
@@ -89,6 +90,8 @@ let me,
   lastDraw = 0,
   quality = local.lowSim === "true",
   busy = false,
+  team = 0,
+  teams = null,
   settings = { mode: 0, map: 0, budget: 1800, manual: true };
 const glyph = [
   "✦",
@@ -107,7 +110,26 @@ const glyph = [
   "♜",
   "◈",
   "◆",
+  "⤴",
+  "♞",
+  "☄",
+  "✺",
+  "↯",
+  "✸",
 ];
+// Warband and Science Fair run in the sandbox straight away. Online rooms are
+// validated by the pd-battles function, so flip this once it is redeployed
+// with the current engine.js.
+const liveNew = false;
+const tips = {
+  16: "Leaps onto enemies 2.5–7 m away every 7.5 s and slams on landing.",
+  17: "Charges targets 2.6–9 m away, trampling and launching them.",
+  18: "Lobs slow area shells from 10 m. Moving targets can dodge.",
+  19: "Spins to hit every enemy within reach.",
+  20: "Zaps a target, then chains to two more nearby.",
+  21: "Sprints in and explodes, launching everything nearby.",
+};
+const extras = () => room?.solo || liveNew;
 const formations = [
   "Single",
   "Line of 5",
@@ -461,7 +483,16 @@ function accept(r) {
   room = r;
   if (r.result) return replay();
   if (r.locked[r.side]) return waitScreen();
-  army = r.solo ? fresh() : JSON.parse(local[draft()] || "null") || fresh();
+  if (r.solo) {
+    r.teams ||= [fresh(), fresh()];
+    teams = r.teams;
+    team = 0;
+    army = teams[0];
+  } else {
+    teams = null;
+    team = r.side;
+    army = JSON.parse(local[draft()] || "null") || fresh();
+  }
   history = [];
   redo = [];
   selected = 0;
@@ -502,6 +533,10 @@ function poll() {
   );
 }
 function rival() {
+  if (room.solo)
+    return teams?.[1].list.length
+      ? "Red · " + teams[1].list.length + " placed by you"
+      : "Red · Coach Byte auto-fills";
   let i = 1 - room.side;
   return room.names[i]
     ? room.names[i] + (room.locked[i] ? " · Locked" : " · Planning")
@@ -540,27 +575,42 @@ function planner() {
     "<header><div class=row>" +
     btn("← Lobby", "home()") +
     roomID() +
-    '<b class="' +
-    (side ? "red" : "blue") +
-    '">' +
-    (side ? "RED · RIGHT" : "BLUE · LEFT") +
-    "</b></div><div class=row><span id=rival class=muted>" +
+    (room.solo
+      ? "<div class=teams role=group aria-label='Team to place'>" +
+        btn("Blue · left", "switchTeam(0)", team ? "" : "on blue") +
+        btn("Red · right", "switchTeam(1)", team ? "on red" : "") +
+        "</div>"
+      : '<b class="' +
+        (side ? "red" : "blue") +
+        '">' +
+        (side ? "RED · RIGHT" : "BLUE · LEFT") +
+        "</b>") +
+    "</div><div class=row><span id=rival class=muted>" +
     esc(rival()) +
     "</span>" +
     btn("Round " + room.turn + " · " + modes[s.mode], "worldMap()") +
     '</div></header><div class="strip between"><div class=row>' +
-    select("faction", [...factions, "Custom"], fac, "chooseFaction()") +
+    select(
+      "faction",
+      extras() ? factions : factions.slice(0, 17),
+      fac,
+      "chooseFaction()",
+    ) +
     select("formation", formations, form, "formationChange()") +
     select("order", orders, order, "orderChange()") +
     "</div><div class=row>" +
     btn("↶ Undo", "undoArmy()") +
     btn("Redo", "redoArmy()") +
     btn("Erase", "eraseMode()") +
+    (room.solo
+      ? btn(team ? "Copy blue → red" : "Copy red → blue", "mirrorTeam()") +
+        btn("Clear " + (team ? "red" : "blue"), "clearArmy()")
+      : "") +
     btn("Army tools", "toolsBox()") +
     "</div></div><div class=float><span class=status>" +
     maps[s.map] +
     " · " +
-    (side ? "Deploy on red →" : "← Deploy on blue") +
+    (team ? "Deploy on red →" : "← Deploy on blue") +
     "</span><span class=status>Drag to place · Right-click to remove</span></div><div class=dock><nav id=nav></nav><div id=cards class=cards></div><div class=action><div><span class=total id=budget></span><small id=count></small></div><p id=detail></p><div class=row>" +
     btn("Auto-fill", "autoFill()") +
     btn("Orders", "ordersBox()") +
@@ -570,26 +620,32 @@ function planner() {
       "primary",
     ) +
     "</div></div></div>";
+  cards();
+}
+function tabs() {
+  let list = [
+    ["Staff", 0],
+    ["Students", 1],
+    ["Australia", 2],
+    ["Medieval", 3],
+    ["Fantasy", 6],
+    ["Undead", 7],
+    ["Animals", 11],
+    ["Buildings", 15],
+    ["Custom", 16],
+  ];
+  if (extras())
+    list.splice(0, 0, ["Warband <sup>new</sup>", 17], ["Science Fair <sup>new</sup>", 18]);
   $("nav").innerHTML =
-    [
-      "Staff",
-      "Students",
-      "Australia",
-      "Medieval",
-      "Fantasy",
-      "Undead",
-      "Animals",
-      "Buildings",
-      "Custom",
-    ]
-      .map((t, i) =>
-        btn(t, "switchFac(" + [0, 1, 2, 3, 6, 7, 11, 15, 16][i] + ")"),
+    list
+      .map(([t, i]) =>
+        btn(t, "switchFac(" + i + ")", fac === i ? "tab on" : "tab"),
       )
       .join("") + btn("Unit creator +", "creator()");
-  cards();
 }
 function cards() {
   $("faction").value = fac;
+  tabs();
   let ids =
     fac === 16
       ? [-1]
@@ -662,13 +718,15 @@ function eraseMode() {
 }
 function updateArmy() {
   let s = room.state,
-    remaining = funds(s, room.side) - cost(army);
+    remaining = funds(s, team) - cost(army);
   $("budget").textContent = "◆ " + remaining + " left";
   $("count").textContent =
-    army.list.length + " / 80 pieces · " + funds(s, room.side) + " budget";
+    army.list.length + " / 80 pieces · " + funds(s, team) + " budget";
+  let u = spec(army, selected);
   $("detail").textContent = erasing
     ? "Erase mode · select a unit to return"
-    : stats(spec(army, selected));
+    : stats(u) + (tips[u.r] ? " · " + tips[u.r] : "");
+  if ($("rival")) $("rival").textContent = rival();
   if (!room.solo) local[draft()] = JSON.stringify(army);
   dirty = true;
 }
@@ -677,19 +735,44 @@ function push() {
   if (history.length > 60) history.shift();
   redo = [];
 }
+function setArmy(a) {
+  army = a;
+  if (teams) teams[team] = a;
+}
 function undoArmy() {
   if (history.length) {
     redo.push(army);
-    army = history.pop();
+    setArmy(history.pop());
     cards();
   }
 }
 function redoArmy() {
   if (redo.length) {
     history.push(army);
-    army = redo.pop();
+    setArmy(redo.pop());
     cards();
   }
+}
+function switchTeam(i) {
+  if (!teams || team === i) return;
+  team = i;
+  army = teams[i];
+  history = [];
+  redo = [];
+  erasing = false;
+  planner();
+}
+function mirrorTeam() {
+  let from = teams[1 - team];
+  if (!from.list.length) return notice("Place the other team first.");
+  push();
+  army.custom = from.custom;
+  army.list = [];
+  for (let v of from.list)
+    if (cost({ ...army, list: [...army.list, v] }) <= funds(room.state, team))
+      army.list.push([...v]);
+  updateArmy();
+  notice("Copied " + army.list.length + " units");
 }
 function add(a, n, x, z, o, i) {
   if (
@@ -706,7 +789,7 @@ function add(a, n, x, z, o, i) {
   return true;
 }
 function place(x, z, remove) {
-  let side = room.side;
+  let side = team;
   x *= side ? 1 : -1;
   if (x < 4 || x > 14 || Math.abs(z) > 7) return;
   if (remove || erasing) {
@@ -744,9 +827,12 @@ function place(x, z, remove) {
   updateArmy();
 }
 function fill(a, i) {
-  let offset = (room.turn * 11 + i * 19 + room.state.map) % 60;
+  let pool = Array.from({ length: 60 }, (_, n) => n);
+  if (extras())
+    for (let n = newUnits; n < units.length; n++) pool.push(n);
+  let offset = (room.turn * 11 + i * 19 + room.state.map) % pool.length;
   for (let j = 0; j < 160; j++) {
-    let n = (j * 7 + offset) % 60;
+    let n = pool[(j * 7 + offset) % pool.length];
     add(
       a,
       n,
@@ -759,7 +845,7 @@ function fill(a, i) {
 }
 function autoFill() {
   push();
-  fill(army, room.side);
+  fill(army, team);
   updateArmy();
 }
 function toolsBox() {
@@ -821,7 +907,7 @@ function loadArmy() {
   let a = local[key("slot" + $("slot").value)];
   if (!a) return notice("Empty slot");
   push();
-  army = JSON.parse(a);
+  setArmy(JSON.parse(a));
   if (!room.state.manual) army.power = 0;
   if (![1, 3].includes(room.state.mode)) army.perk = 0;
   cards();
@@ -936,16 +1022,26 @@ function saveRecruit() {
   notice("Recruit saved in Custom");
 }
 function confirmBattle() {
-  try {
-    valid(army, room.state, room.side);
-  } catch (e) {
-    return notice(e.message);
-  }
+  if (!room.solo)
+    try {
+      valid(army, room.state, room.side);
+    } catch (e) {
+      return notice(e.message);
+    }
   if (room.solo) {
-    let ai = fresh();
-    fill(ai, 1);
-    if (room.state.manual) ai.power = 1;
-    room.armies = [army, ai].map((a, i) => valid(a, room.state, i));
+    let ai = teams[1];
+    if (!ai.list.length) {
+      ai = fresh();
+      fill(ai, 1);
+      if (room.state.manual) ai.power = 1;
+    }
+    try {
+      room.armies = [teams[0], ai].map((a, i) => valid(a, room.state, i));
+    } catch (e) {
+      let bad = teams[0].list.length ? 1 : 0;
+      switchTeam(bad);
+      return notice((bad ? "Red: " : "Blue: ") + e.message);
+    }
     return replay();
   }
   pop(
@@ -1239,7 +1335,20 @@ function animate(t) {
     film,
     frame,
     phase === "deploy"
-      ? { hover, reach: spec(army, selected).range }
+      ? {
+          hover,
+          reach: erasing ? 0 : spec(army, selected).range,
+          ghost: erasing ? null : spec(army, selected),
+          side: team,
+          taken:
+            hover &&
+            army.list.some(
+              (v) => v[1] === hover[0] * (team ? 1 : -1) && v[2] === hover[1],
+            ),
+          teams: teams
+            ? teams.map((a, i) => ({ army: a, team: i }))
+            : [{ army, team: room.side }],
+        }
       : phase === "play"
         ? opts
         : {},
@@ -1261,7 +1370,7 @@ canvas.onpointermove = (e) => {
   if (phase === "deploy") {
     let pos = pick(e);
     hover =
-      pos[0] * (room.side ? 1 : -1) >= 4 &&
+      pos[0] * (team ? 1 : -1) >= 4 &&
       Math.abs(pos[0]) <= 14 &&
       Math.abs(pos[1]) <= 7
         ? pos
@@ -1334,6 +1443,8 @@ Object.assign(window, {
   eraseMode,
   toolsBox,
   switchFac,
+  switchTeam,
+  mirrorTeam,
   chooseUnit,
   autoFill,
   ordersBox,

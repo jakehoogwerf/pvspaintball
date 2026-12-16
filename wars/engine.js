@@ -16,6 +16,9 @@ export const factions = [
   "Divine",
   "Secret",
   "Buildings",
+  "Custom",
+  "Warband",
+  "Science Fair",
 ];
 export const roles = [
   // vitality, power, reach, pace, interval, size, cost, trait
@@ -35,6 +38,13 @@ export const roles = [
   [550, 16, 5, 0, 16, 1.5, 0, "Keep"],
   [185, 0, 0, 0, 20, 1, 110, "Protective field"],
   [95, 0, 0, 0, 20, 1, 95, "Income next round"],
+  // Roles 16+ belong to the Warband and Science Fair units only.
+  [74, 21, 1.1, 2.7, 10, 0.86, 150, "Leaps to back line"],
+  [160, 26, 1.35, 2.25, 14, 1.28, 235, "Charges & tramples"],
+  [120, 30, 10, 0.75, 30, 1.38, 230, "Siege lob"],
+  [130, 14, 1.25, 2.5, 8, 1.05, 180, "Whirlwind"],
+  [76, 18, 5, 1.6, 15, 0.98, 175, "Chain zap"],
+  [62, 72, 0.9, 3.1, 1, 0.92, 120, "Explodes"],
 ];
 const roster = [
   ["PE Coach", "School Nurse", "Principal", "Art Teacher"],
@@ -97,7 +107,8 @@ function unit(name, f, r, hp, dmg, speed, size, look = 0) {
     look,
   };
 }
-export const units = roster.flatMap((names, f) =>
+export const units = [
+  ...roster.flatMap((names, f) =>
   names.map((name, i) => {
     let r = jobs[f][i],
       [hp, dmg, , speed, , ,] = roles[r],
@@ -115,7 +126,24 @@ export const units = roster.flatMap((names, f) =>
     u.cost += 5 * (f % 3);
     return u;
   }),
-);
+  ),
+  // Appended so saved armies keep their unit numbers.
+  ...[
+    ["Ninja", 17, 16, 74, 21, 2.7, 0.86, 140],
+    ["Berserker", 17, 19, 130, 14, 2.5, 1.05, 195],
+    ["Jousting Knight", 17, 17, 190, 28, 2.25, 1.3, 205],
+    ["Trebuchet", 17, 18, 150, 40, 0.7, 1.42, 200],
+    ["Volcano Kid", 18, 21, 55, 58, 3.0, 0.92, 150],
+    ["Tesla Teacher", 18, 20, 76, 17, 1.6, 0.98, 185],
+    ["Ride-on Mower", 18, 17, 185, 26, 2.5, 1.25, 180],
+    ["Balloon Launcher", 18, 18, 120, 32, 0.85, 1.3, 170],
+  ].map(([name, f, r, hp, dmg, speed, size, price], i) => {
+    let u = unit(name, f, r, hp, dmg, speed, size, i % 4);
+    u.cost = price;
+    return u;
+  }),
+];
+export const newUnits = units.length - 8;
 const keep = unit("Keep", 15, 13, 550, 16, 0, 1.5);
 export const orders = [
   "Advance",
@@ -335,6 +363,7 @@ export function battle(s, armies, capture = true) {
     frames = [],
     events = [],
     bursts = [],
+    shells = [],
     effects = [0, 0],
     sign = (i) => (i ? 1 : -1);
   let tick = 0,
@@ -360,6 +389,13 @@ export function battle(s, armies, capture = true) {
       kills: 0,
       born: tick,
       dir: i ? -1 : 1,
+      // Cosmetic only: heading and airtime for replays. Never read by the rules.
+      face: i ? -1.571 : 1.571,
+      y: 0,
+      vy: 0,
+      skill: 0,
+      rush: 0,
+      jump: null,
     });
   }
   for (let i = 0; i < 2; i++) {
@@ -368,10 +404,10 @@ export function battle(s, armies, capture = true) {
       add(i, spec(armies[i], n), sign(i) * x, z, o);
   }
   const sq = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
-  function flash(a, b, style) {
-    if (capture) bursts.push([tick, a.x, a.z, b.x, b.z, a.i, style]);
+  function flash(a, b, style, time = 4) {
+    if (capture) bursts.push([tick, a.x, a.z, b.x, b.z, a.i, style, time]);
   }
-  function harm(b, a, d, push = 0) {
+  function harm(b, a, d, push = 0, from = a) {
     if (b.hp <= 0) return;
     let dealt = Math.max(
       1,
@@ -385,10 +421,12 @@ export function battle(s, armies, capture = true) {
     a.damage += Math.min(dealt, b.hp);
     b.hp = Math.max(0, b.hp - dealt);
     b.hit = tick;
-    let length = Math.sqrt(sq(b, a)) || 1;
+    let length = Math.sqrt(sq(b, from)) || 1;
     if (b.speed) {
-      b.vx += (push * (b.x - a.x)) / length / b.size;
-      b.vz += (push * (b.z - a.z)) / length / b.size;
+      b.vx += (push * (b.x - from.x)) / length / b.size;
+      b.vz += (push * (b.z - from.z)) / length / b.size;
+      if (capture && push > 0.3)
+        b.vy = Math.min(0.55, Math.max(b.vy, (push * 0.3) / b.size));
     }
     if (!b.hp) {
       a.kills++;
@@ -397,10 +435,67 @@ export function battle(s, armies, capture = true) {
       fallen++;
     }
   }
+  const near = (list, c, r2) => list.filter((v) => v.hp > 0 && sq(v, c) < r2);
+  function special(a, b, enemies, range) {
+    if (a.r === 17) {
+      if (a.rush > tick) {
+        a.rush = 0;
+        flash(a, b, 9, 6);
+        for (let v of near(enemies, b, 1.8))
+          if (v !== b) harm(v, a, Math.round(a.dmg * 0.8), 1.3);
+        harm(b, a, a.dmg * 2 + Math.floor(rand() * 6), 2.3);
+      } else harm(b, a, a.dmg + Math.floor(rand() * 4), 0.35);
+    } else if (a.r === 18) {
+      let land = tick + 6 + Math.round(Math.sqrt(sq(a, b)) * 0.9);
+      shells.push([land, b.x, b.z, a]);
+      flash(a, b, 5, land - tick);
+    } else if (a.r === 19) {
+      flash(a, a, 10);
+      for (let v of near(enemies, a, (range + 0.35) ** 2))
+        harm(v, a, a.dmg + Math.floor(rand() * 3), 0.4);
+    } else if (a.r === 20) {
+      let hit = [b],
+        from = b,
+        power = a.dmg;
+      flash(a, b, 6, 3);
+      harm(b, a, power, 0.12);
+      for (let k = 0; k < 2; k++) {
+        let next = null,
+          best = 10.3;
+        for (let v of enemies)
+          if (v.hp > 0 && !hit.includes(v) && sq(from, v) < best) {
+            best = sq(from, v);
+            next = v;
+          }
+        if (!next) break;
+        power = Math.round(power * 0.7);
+        flash(from, next, 6, 3);
+        harm(next, a, power, 0.12, from);
+        hit.push(next);
+        from = next;
+      }
+    } else if (a.r === 21) {
+      flash(a, a, 7, 7);
+      for (let v of near(enemies, a, 6.5)) harm(v, a, a.dmg, 1.7);
+      a.hp = 0;
+      a.dead = tick;
+    } else harm(b, a, a.dmg + Math.floor(rand() * 4), 0.16);
+  }
+  const fix2 = (v) => Math.round(v * 100) / 100;
   function snap() {
     if (capture)
       frames.push(
-        all.map((a) => [a.x, a.z, a.hp, a.dir, a.hit ?? -10, a.strike ?? -10]),
+        all.map((a) => [
+          a.x,
+          a.z,
+          a.hp,
+          a.dir,
+          a.hit ?? -10,
+          a.strike ?? -10,
+          fix2(a.face),
+          fix2(a.y),
+          a.jump ? 1 : a.rush > tick ? 2 : 0,
+        ]),
       );
   }
   snap();
@@ -425,6 +520,15 @@ export function battle(s, armies, capture = true) {
           for (let v of teams[1 - i]) if (sq(b, v) < 12) harm(v, a, 68, 1.05);
         }
       }
+      for (let k = shells.length; k--; ) {
+        let [land, x, z, a] = shells[k];
+        if (land !== tick || a.i !== i) continue;
+        shells.splice(k, 1);
+        let spot = { x, z, i };
+        flash(spot, spot, 7, 6);
+        for (let v of near(teams[1 - i], spot, 4))
+          harm(v, a, a.dmg, 0.95, spot);
+      }
       let guards = teams[i].filter((a) => a.r === 14);
       for (let a of teams[i])
         a.guard = guards.some((b) => sq(a, b) < 12 && b !== a);
@@ -440,6 +544,25 @@ export function battle(s, armies, capture = true) {
         all.length < 194
       )
         add(a.i, units[a.r === 7 ? 28 : 4], a.x, a.z + 0.4);
+      if (a.jump) {
+        let [t0, time, x0, z0, x1, z1] = a.jump,
+          u = (tick - t0) / time;
+        if (u >= 1) {
+          a.x = fix(x1);
+          a.z = fix(z1);
+          a.jump = null;
+          a.y = a.vy = 0;
+          a.next = tick + 3;
+          flash(a, a, 8, 5);
+          for (let v of near(teams[1 - a.i], a, 2.6))
+            harm(v, a, Math.round(a.dmg * 1.5), 0.55);
+        } else {
+          a.x = fix(x0 + (x1 - x0) * u);
+          a.z = fix(z0 + (z1 - z0) * u);
+          a.y = 6.4 * u * (1 - u);
+        }
+        continue;
+      }
       if (!a.dmg) continue;
       let b = null,
         rank = Infinity,
@@ -473,6 +596,35 @@ export function battle(s, armies, capture = true) {
           }
         }
       if (!b) continue;
+      let waiting = (a.order === 1 && tick < 200) || (a.order === 8 && tick < 50);
+      if (a.r === 16 && tick >= a.skill && !waiting) {
+        let far = null,
+          best = 6.25;
+        for (let v of enemies) {
+          let e = v.hp > 0 ? sq(a, v) : 0;
+          if (e > best && e < 49) {
+            best = e;
+            far = v;
+          }
+        }
+        if (far) {
+          let gap = Math.sqrt(best),
+            x1 = clamp(far.x - ((far.x - a.x) / gap) * 0.7, 14.6),
+            z1 = clamp(far.z - ((far.z - a.z) / gap) * 0.7, 7.6);
+          a.jump = [tick, 9, a.x, a.z, x1, z1];
+          a.skill = tick + 75;
+          a.face = Math.atan2(x1 - a.x, z1 - a.z);
+          a.dir = x1 > a.x ? 1 : -1;
+          continue;
+        }
+      }
+      if (a.r === 17 && tick >= a.skill && !waiting) {
+        let gap = Math.sqrt(sq(a, b));
+        if (gap > 2.6 && gap < 9) {
+          a.rush = tick + 30;
+          a.skill = tick + 95;
+        }
+      }
       let d = Math.sqrt(sq(a, b)),
         range =
           a.range +
@@ -485,7 +637,8 @@ export function battle(s, armies, capture = true) {
         if (a.i === b.i) {
           b.hp = Math.min(b.max, b.hp + a.dmg * 2);
           flash(a, b, 3);
-        } else {
+        } else if (a.r >= 16) special(a, b, enemies, range);
+        else {
           flash(a, b, a.r === 6 ? 2 : 1);
           if (a.r === 11 || a.r === 6) {
             for (let v of enemies)
@@ -528,14 +681,23 @@ export function battle(s, armies, capture = true) {
         (a.order === 8 && tick < 50) ||
         (a.order === 6 && Math.abs(a.x - a.start) > 3 && tick < 140);
       if (d > range && !hold) {
-        let pace = a.speed * 0.1 * (effects[a.i] > tick ? 1.55 : 1);
+        let pace =
+          a.speed *
+          0.1 *
+          (effects[a.i] > tick ? 1.55 : 1) *
+          (a.rush > tick ? 2.6 : 1);
         a.x += (dx / len) * pace;
         a.z += (dz / len) * pace;
       }
       if (Math.abs(dx) > 0.08) a.dir = dx > 0 ? 1 : -1;
+      if (capture && (dx || dz)) a.face = Math.atan2(dx, dz);
     }
     for (let a of alive) {
-      if (!a.hp || !a.speed) continue;
+      if (!a.hp || !a.speed || a.jump) continue;
+      if (a.vy || a.y) {
+        a.y = Math.max(0, a.y + a.vy);
+        a.vy = a.y ? a.vy - 0.07 : 0;
+      }
       let force = Math.abs(a.vx) + Math.abs(a.vz);
       a.x += a.vx;
       a.z += a.vz;
