@@ -1,6 +1,21 @@
-# Proffessional Destruction
+# Professional Destructions
 
 [Play on GitHub Pages](https://jakehoogwerf.github.io/pvspaintball/)
+
+A silent 3D auto battler for two teachers. Use Chrome or Edge with WebGL 2. Try **Solo sandbox** without a login, or sign in with your existing paintball recovery key. Save your private key when registering. Share only the eight-character room code.
+
+1. Choose **Host a battle**, then send the room code to your opponent. They select **Join a room**.
+2. Pick units and formations. Click or drag on your colour to place, right-click to erase, or try **Auto-fill**. The planning grid is flat for visibility. Set timed powers in **Orders**.
+3. Lock in and wait for confirmation. The other player can submit later. Open **My battles** to watch the result, review earlier rounds or continue the series.
+4. Drag to orbit in Free camera, Shift-drag to pan and scroll to zoom. Space pauses and the arrow keys skip three seconds.
+
+Skirmish and Siege support rematches. League is first to three wins. Conquest assigns the next contested district automatically. Own 13 of 24 districts or lead after 24 rounds. Online results and campaigns persist in Supabase. Drafts, saved squads and your custom recruit are local to this browser. Solo series end when you leave.
+
+## Simulator development
+
+Use the build dependencies described below and run sh build.sh for both bundles. Run node wars/test.js for deterministic simulation tests. Serve this folder over localhost for development. The existing Supabase account schema and pd_play RPC are prerequisites. Apply wars/schema.sql and deploy wars/index.ts with wars/engine.js together as pd-battles with JWT verification enabled. Only public client credentials belong in the browser. Keep the service role in the function environment. Replays regenerate from locked armies, so preserve the engine version when changing rules for old matches.
+
+## [Original paintball game](https://jakehoogwerf.github.io/pvspaintball/paintball.html)
 
 A muted-by-default first-person schoolyard paintball duel for two laptops. Use current Chrome or Edge with WebGL 2 enabled. Both laptops need an internet connection that permits Supabase HTTPS and WebSockets.
 
