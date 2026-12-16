@@ -1374,3 +1374,107 @@ dialog {
     height: calc(100dvh - 344px);
   }
 }
+.portrait {
+  display: block;
+  width: 49px;
+  height: 49px;
+  flex: none;
+  border-radius: 9px;
+  background: radial-gradient(#3a5777, #0e203a);
+}
+#terrainCard {
+  width: 100%;
+  display: block;
+  max-height: 20dvh;
+  object-fit: contain;
+  margin: 12px auto;
+  border-radius: 14px;
+  background: radial-gradient(ellipse, #6886a1, #101c32);
+}
+dialog:has(#turntable) {
+  width: min(96vw, 1060px);
+  text-align: center;
+  max-height: 96dvh;
+}
+#turntable {
+  display: block;
+  width: min(60dvh, 75vw);
+  height: auto;
+  cursor: grab;
+  touch-action: none;
+  margin: 0 auto 12px;
+  background: radial-gradient(ellipse closest-side, #4877a0, transparent);
+}
+#turntable:active {
+  cursor: grabbing;
+}
+.breakdown {
+  margin-block: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  max-height: 34dvh;
+  overflow: auto;
+}
+.breakdown summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--mint);
+}
+.breakdown table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.breakdown th,
+.breakdown td {
+  font-size: 13px;
+  padding: 6px 0;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+}
+.breakdown :is(th, td):first-child {
+  text-align: left;
+}
+.breakdown tr {
+  animation: reveal 0.28s ease-out;
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.play .toolbar,
+.play header {
+  transition: opacity 0.24s;
+}
+.play.watching :is(.toolbar, header):not(:hover):not(:focus-within) {
+  opacity: 0;
+}
+.deploy .strip button {
+  padding-inline: 8px;
+}
+.deploy .strip select {
+  max-width: 12vw;
+}
+.deploy .views {
+  gap: 3px;
+}
+@media (max-width: 1150px) {
+  .deploy header {
+    overflow-x: auto;
+  }
+  .deploy header > * {
+    flex-shrink: 0;
+  }
+  .deploy .strip button {
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 980px), (max-height: 680px) {
+  .deploy .views {
+    max-width: 95vw;
+    overflow: auto;
+    white-space: nowrap;
+  }
+}

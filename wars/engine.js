@@ -610,7 +610,20 @@ function baseTerrain(id) {
   }
   return { river, lanes, blocks, zones: [] };
 }
-export function elevation(id, x, z) {
+export function elevation(id, x, z, tactics = false) {
+  // Symmetric terraces on the outer flanks leave the valley open for charges.
+  if (
+    tactics &&
+    [0, 2, 3, 4, 5, 6, 8, 12, 14, 15, 16, 18, 19, 20, 21, 22, 26, 29].includes(
+      id,
+    )
+  ) {
+    const ridge =
+      1.68 -
+      Math.abs(Math.abs(x) - 14 - (id % 4)) * 0.23 -
+      Math.abs(Math.abs(z) - 9) * 0.29;
+    if (ridge > 0) return ridge;
+  }
   if (id === 23 || id === 24)
     return Math.abs(x) < 4 && Math.abs(z) < 4 ? 0.54 : 0;
   return [0, 3, 5, 12, 20].includes(id)
@@ -653,6 +666,7 @@ export function state(
   rule = 0,
   chaos = false,
   large = true,
+  tactics = true,
 ) {
   if (!Number.isInteger(rule) || !rules[rule]) throw Error("Invalid modifier");
   if (!modes[mode] || !maps[map] || ![1000, 1800, 3000, 5000].includes(budget))
@@ -668,6 +682,7 @@ export function state(
     rule,
     chaos: !!chaos,
     edition: 13,
+    tactics: tactics === true,
     large: large === true,
     surprise:
       mode === 7 || chaos || rule === 10 || rule === 7
@@ -1608,6 +1623,24 @@ export function battle(s, armies, capture = true) {
               r *= 0.35;
             if (a.mind === 3 && teams[a.i][0]?.target === v.id) r *= 0.65;
           }
+          if (s.tactics && a.speed && a.i !== v.i) {
+            const ally = all[v.target];
+            // Front liners intercept threats to a nearby support unit.
+            if (
+              a.range < 3 &&
+              ally?.hp &&
+              ally.i === a.i &&
+              ally.id !== a.id &&
+              (ally.range > 3 || ally.hp < ally.max * 0.4) &&
+              sq(a, ally) < 36
+            )
+              r *= 0.42;
+            if ((a.order === 2 || a.order === 3 || a.r === 16) && v.range > 3)
+              r *= 0.57;
+            if (a.range > 3 && v.hp <= a.dmg && d < a.range * a.range)
+              r *= 0.45;
+            if (v.id === a.target) r *= 0.89;
+          }
           if (r < rank) {
             rank = r;
             b = v;
@@ -1708,7 +1741,11 @@ export function battle(s, armies, capture = true) {
         range =
           a.range +
           0.18 * b.size +
-          Math.max(0, elevation(s.map, a.x, a.z) - elevation(s.map, b.x, b.z)) *
+          Math.max(
+            0,
+            elevation(s.map, a.x, a.z, s.tactics) -
+              elevation(s.map, b.x, b.z, s.tactics),
+          ) *
             0.6;
       if (d <= range && tick >= a.next) {
         a.next = tick + a.cd;
@@ -1739,7 +1776,9 @@ export function battle(s, armies, capture = true) {
         tick < 110
       ) {
         x = 0;
-        z = a.order === 2 ? -6 : 6;
+        z =
+          (a.order === 2 ? -1 : 1) *
+          (s.tactics ? rows - 1 - (a.id % 3) * 0.6 : 6);
       }
       if (modern) {
         if (a.mind === 1 && Math.abs(a.x) > 4 && a.order === 0)
@@ -1769,6 +1808,24 @@ export function battle(s, armies, capture = true) {
       }
       if (a.order === 7 && a.hp < a.max * 0.3 && tick < 170)
         x = sign(a.i) * rear;
+      const retreat =
+        s.tactics &&
+        a.i !== b.i &&
+        a.range > 3 &&
+        d < range * 0.49 &&
+        !(a.rush > tick) &&
+        a.order === 0 &&
+        s.mode !== 5 &&
+        tick < 275 &&
+        (!river || Math.abs(a.x) > 3);
+      if (retreat) {
+        x = a.x + (a.x - b.x);
+        z = a.z + (a.z - b.z);
+        if (Math.abs(x) > edge(s.map, s.large)) {
+          x = a.x;
+          z = a.z + (a.z > 0 ? -3 : 3);
+        }
+      }
       if (river && Math.abs(a.x) > 1.1 && a.x * x <= 0) {
         let lane = lanes.reduce((n, k) =>
           Math.abs(k - a.z) < Math.abs(n - a.z) ? k : n,
@@ -1782,12 +1839,40 @@ export function battle(s, armies, capture = true) {
       let dx = x - a.x,
         dz = z - a.z,
         len = Math.sqrt(dx * dx + dz * dz) || 1;
+      if (s.tactics && len > 0.5 && (!river || Math.abs(a.x) > 3)) {
+        // Steer toward the clear tangent before contact, leaving bridge navigation intact.
+        const ux = dx / len,
+          uz = dz / len;
+        let steer = 0;
+        for (const o of blocks) {
+          if (o.gone) continue;
+          const rx = o.x - a.x,
+            rz = o.z - a.z,
+            along = rx * ux + rz * uz,
+            side = rx * uz - rz * ux,
+            clearance = o.r + 0.5;
+          if (
+            along <= 0 ||
+            along > Math.min(len, clearance + 1.2) ||
+            Math.abs(side) > clearance
+          )
+            continue;
+          steer += (side >= 0 ? 1 : -1) * (clearance - Math.abs(side)) * 1.35;
+        }
+        if (steer) {
+          dx = ux - uz * steer;
+          dz = uz + ux * steer;
+          len = Math.hypot(dx, dz);
+        }
+      }
       let hold =
         (a.order === 1 && tick < 200) ||
         (a.order === 8 && tick < 50) ||
         (a.order === 6 && Math.abs(a.x - a.start) > 3 && tick < 140);
       if (
-        (d > range || (s.mode === 5 && Math.hypot(a.x, a.z) > 2.6)) &&
+        (retreat ||
+          d > range ||
+          (s.mode === 5 && Math.hypot(a.x, a.z) > 2.6)) &&
         !hold
       ) {
         let pace =
@@ -1798,8 +1883,14 @@ export function battle(s, armies, capture = true) {
           (a.slow > tick ? 0.4 : 1) *
           (a.rage ? 1.5 : 1) *
           (zones.length ? footing(a) : 1);
+        if (retreat) pace *= 0.56;
+        if (s.tactics && a.name === "Mammoth" && d > 3 && d < 8) pace *= 1.28;
         a.x += (dx / len) * pace;
         a.z += (dz / len) * pace;
+      }
+      if (retreat) {
+        dx = b.x - a.x;
+        dz = b.z - a.z;
       }
       if (Math.abs(dx) > 0.08) a.dir = dx > 0 ? 1 : -1;
       if (capture && (dx || dz)) a.face = Math.atan2(dx, dz);
@@ -1832,7 +1923,11 @@ export function battle(s, armies, capture = true) {
           a.vx += 0.21 * a.dir;
           a.vz += 0.11;
         }
-        if (a.y === 0 && force > 0.16 && elevation(s.map, a.x, a.z) > 0.2) {
+        if (
+          a.y === 0 &&
+          force > 0.16 &&
+          elevation(s.map, a.x, a.z, s.tactics) > 0.2
+        ) {
           a.vx += Math.sign(Math.abs(a.x) - 6) * Math.sign(a.x) * 0.13;
           a.vz += Math.sign(a.z - 3) * 0.1;
         }
@@ -1862,6 +1957,18 @@ export function battle(s, armies, capture = true) {
           continue;
         let r = (a.size + b.size) * 0.32,
           d = sq(a, b);
+        if (
+          s.tactics &&
+          a.i === b.i &&
+          b.speed &&
+          force < 0.25 &&
+          d > r * r &&
+          d < (r + 0.36) ** 2
+        ) {
+          const push = 0.032 * (r + 0.36 - Math.sqrt(d));
+          a.x += (a.x - b.x) * push;
+          a.z += (a.z - b.z) * push;
+        }
         if (d >= r * r) continue;
         let len = Math.sqrt(d) || 0.01,
           push = (r - len) * (b.speed ? 0.36 : 0.88);

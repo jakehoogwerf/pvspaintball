@@ -2,7 +2,7 @@ import { cast } from "./sculpt.js";
 import { model } from "./models.js";
 import { edge, depth, ring, ringStart, crossing } from "./engine.js";
 import * as T from "three";
-import { terrain, elevation, units, spec } from "./engine.js";
+import { terrain, elevation as heightAt, units, spec } from "./engine.js";
 const canvas = document.querySelector("canvas"),
   renderer = new T.WebGLRenderer({
     canvas,
@@ -85,8 +85,12 @@ function batch(limit, material = mat, kinds = shapes) {
     },
     flush() {
       for (let m of collection) {
-        m.instanceMatrix.needsUpdate = true;
-        if (m.instanceColor) m.instanceColor.needsUpdate = true;
+        if (!m.count) continue;
+        for (const buffer of [m.instanceMatrix, m.instanceColor]) {
+          buffer.clearUpdateRanges();
+          buffer.addUpdateRange(0, m.count * buffer.itemSize);
+          buffer.needsUpdate = true;
+        }
       }
     },
     putM(c, matrix, type = 0) {
@@ -250,6 +254,7 @@ function tree(x, z, h, t) {
     [1.55, 0.64, 0.95, leaf2],
     [2.0, 0.48, 0.85, leaf],
   ].forEach(([y, w, hh, c], i) => {
+    if (!snowy) foliage.push([land.collection[3].count * 16 + 12, x, y * h]);
     p(c, x, y * h, z, w * h, hh * h, w * h, 3, 0, i * 0.4);
     if (snowy)
       p(
@@ -384,6 +389,9 @@ function zone(o, id) {
     }
   }
 }
+let relief = false;
+const elevation = (id, x, z) => heightAt(id, x, z, relief);
+const foliage = [];
 let large = false,
   cols = 14,
   rows = 7;
@@ -395,7 +403,10 @@ export function ground(
   expanded = false,
   wreck = [],
   broken = [],
+  tactics = false,
 ) {
+  relief = tactics;
+  foliage.length = 0;
   large = expanded;
   cols = edge(id, large);
   rows = depth(large);
@@ -679,6 +690,52 @@ export function ground(
         p(red, x, 1.14, -9 - extra, 0.21, 2.28, 0.22);
       } else if (id === 26) tree(x, -9 - extra, 1.6, 20);
     }
+  }
+  // Layered cliffs and distant ridges leave the playable footprint clear.
+  for (let j = -cols; j <= cols; j += 3) {
+    const height =
+      1.8 + Math.sin(j * 1.77 + id) * 0.8 + Math.cos(j * 0.43) * 0.55;
+    const snow = [15, 21, 31].includes(id);
+    if (![1, 9, 10, 11, 13, 23, 24, 25, 27, 30, 32, 33].includes(id)) {
+      p(
+        snow ? 0x8cacca : 0x49567a,
+        j,
+        0.1,
+        -rows - 5,
+        3,
+        height,
+        2.1,
+        7,
+        0,
+        j * 0.27,
+      );
+      p(
+        snow ? 0xf2ffff : shade(g, 0.45),
+        j,
+        height * 0.61,
+        -rows - 5,
+        2.14,
+        height * 0.5,
+        1.66,
+        7,
+        0,
+        j * 0.27,
+      );
+    }
+    if (!arena.river || Math.abs(j) > 2)
+      p(
+        0x62455a,
+        j,
+        -1.41,
+        rows + 0.42,
+        1.56,
+        0.7 + height * 0.14,
+        0.66,
+        7,
+        0,
+        0,
+        j * 0.07,
+      );
   }
   if (stage === "deploy") {
     for (let i of [-1, 1])
@@ -1694,7 +1751,27 @@ function actor(u, x, y, z, o) {
         0.07 * Math.sin((o.t || 0) * 0.005 + (u.id || 0));
       PM.elements[13] += lift * k;
     }
-    characters.render(index, modelLevel, PM, c, o, u.id || 0);
+    const distance = Math.hypot(x - focus[0], z - focus[1]);
+    const level =
+      active === "play" && distance > 18 / zoom
+        ? Math.max(0, modelLevel - 1)
+        : modelLevel;
+    if (o.hp < 0.42 && level > 0 && !o.corpse && u.speed && u.f !== 15) {
+      for (let i of [-1, 1])
+        part(
+          0x543342,
+          0.06 * i,
+          0.85 + 0.06 * i,
+          0.216,
+          0.12,
+          0.022,
+          0.016,
+          0,
+          0.62 * i,
+        );
+    }
+    if (o.hp < 0.5 && !o.flash) c = shade(c, (0.5 - o.hp) * 0.82, 0x513746);
+    characters.render(index, level, PM, c, o, u.id || 0);
   } else {
     const pose = {
       phase: o.phase ?? 0,
@@ -1817,6 +1894,34 @@ const throwPower = {
   19: 0.85,
   21: 1.9,
 };
+// Four damped hinges driven by the initial impulse and landing. Sampling at
+// fixed intervals lets reverse scrubbing use exactly the same poses.
+function fallPose(u, age, force) {
+  if (!u.fall) {
+    const angles = [0, 0, 0, 0],
+      velocities = [4, -3, -9, 6].map(
+        (v, k) => v * force + Math.sin(u.id * 9 + k) * 2,
+      );
+    u.fall = [angles.slice()];
+    for (let n = 1; n <= 108; n++) {
+      for (let k = 0; k < 4; k++) {
+        const arm = k >= 2,
+          drag = n < 60 ? 2 : 7;
+        if (n === 60) velocities[k] += force * (arm ? -5 : 3);
+        velocities[k] -=
+          (Math.sin(angles[k]) * (arm ? 24 : 38) + drag * velocities[k]) / 60;
+        angles[k] += velocities[k] / 60;
+        const range = arm ? 1.7 : 1.06;
+        if (Math.abs(angles[k]) > range) {
+          angles[k] = Math.sign(angles[k]) * range;
+          velocities[k] *= -0.32;
+        }
+      }
+      u.fall.push(angles.slice());
+    }
+  }
+  return u.fall[Math.min(108, Math.round(age * 6))];
+}
 // Work out, once per battle, which way each fallen unit is thrown and how hard.
 function flings(film) {
   if (film.fling) return film.fling;
@@ -2570,6 +2675,69 @@ function extras13(f, t) {
 }
 
 function scenery(f, t, opts, rows) {
+  const extent = depth(large) + 1;
+  if (arena.river) {
+    for (let i = 0; i < (quality === 1 ? 15 : 6); i++) {
+      const x = Math.sin(i * 4.1) * 0.88,
+        phase = (t * 0.086 + i * 0.37) % 1;
+      folk.put(
+        theme === 4 ? 0xff9a32 : 0x5dbaec,
+        x,
+        -0.42 - phase * 1.4,
+        extent + 0.18 * phase,
+        0.095,
+        0.7,
+        0.14,
+        4,
+      );
+      folk.put(
+        cream,
+        x,
+        -0.25,
+        extent - ((i * 4 + t * 0.12) % (extent * 2)),
+        0.1,
+        0.02,
+        0.28,
+        2,
+      );
+      folk.put(
+        white,
+        x,
+        -2.1 + phase * 0.14,
+        extent + 0.18,
+        0.17,
+        0.11,
+        0.21,
+        2,
+      );
+    }
+  }
+  if (quality === 1)
+    for (let i = 0; i < 36; i++) {
+      let x = ((i * 7.91) % (2 * cols)) - cols,
+        z = ((i * 3.33) % (extent * 2)) - extent;
+      if (arena.river && Math.abs(x) < 1.5) continue;
+      folk.put(
+        0x789e43,
+        x,
+        surface(x, z) + 0.12,
+        z,
+        0.06,
+        0.35,
+        0.08,
+        3,
+        0.4 * Math.sin(t * 0.24 + x),
+      );
+    }
+  if (quality === 1 && foliage.length) {
+    const buffer = land.collection[3].instanceMatrix;
+    for (const [slot, x, h] of foliage)
+      buffer.array[slot] =
+        x + Math.sin(t * 0.18 + x * 0.46) * h * (arena.wind ? 0.092 : 0.036);
+    buffer.clearUpdateRanges();
+    buffer.addUpdateRange(0, land.collection[3].count * 16);
+    buffer.needsUpdate = true;
+  }
   extras13(f, t);
   let p = folk.put,
     wave = t * 0.28;
@@ -2578,9 +2746,33 @@ function scenery(f, t, opts, rows) {
     key = 100 * wreck.length + broken.length;
   if (key !== damageKey) {
     let save = [pan, tilt, zoom, focus];
-    ground(theme, "play", side, mode, large, wreck, broken);
+    ground(theme, "play", side, mode, large, wreck, broken, relief);
     [pan, tilt, zoom, focus] = save;
     damageKey = key;
+  }
+  for (const e of wreck) {
+    const age = t - e.tick;
+    folk.put(
+      0x674a55,
+      e.x,
+      elevation(theme, e.x, e.z) + 0.04,
+      e.z,
+      0.93,
+      0.032,
+      0.86,
+      4,
+    );
+    if (age < 8)
+      folk.put(
+        0xffce77,
+        e.x,
+        0.16,
+        e.z,
+        0.3 + age * 0.19,
+        0.025,
+        0.3 + age * 0.19,
+        5,
+      );
   }
   if (opts.light !== lighting) {
     lighting = opts.light;
@@ -2592,6 +2784,8 @@ function scenery(f, t, opts, rows) {
     ][lighting];
     sun.color.set([mood?.[1] || 0xffebc8, 0xff915a, 0x99cbff][lighting]);
     sun.intensity = [mood?.[2] || 2.2, 2.5, 1.25][lighting];
+    if (!lighting && !mood)
+      sun.color.setHSL(((theme * 43 + 25) % 360) / 360, 0.76, 0.91);
     scene.children[0].intensity = [1.9, 1.5, 0.92][lighting];
   }
   for (let e of [...wreck, ...broken])
@@ -2779,6 +2973,25 @@ function scenery(f, t, opts, rows) {
   }
 }
 
+// Snapshot the same terrain used for play while the lobby dialog is open.
+export function previewMap(id, target) {
+  ground(id, "preview", 0, 0, true, [], [], true);
+  characters.start();
+  characters.flush();
+  folk.clear();
+  glass.clear();
+  const ratio = target.width / target.height,
+    w = Math.max(cols + 3, 11 * ratio);
+  const cam = new T.OrthographicCamera(-w, w, w / ratio, -w / ratio, 0.1, 160);
+  cam.position.set(0, 38, 42);
+  cam.lookAt(0, 0, 0);
+  renderer.setSize(target.width, target.height, false);
+  renderer.shadowMap.enabled = false;
+  renderer.render(scene, cam);
+  target.getContext("2d").drawImage(canvas, 0, 0);
+  ground(0, "home");
+  draw(performance.now(), null, null, 0);
+}
 export function draw(t, army, film, frame, opts = {}) {
   characters.start();
   modelLevel =
@@ -2803,7 +3016,7 @@ export function draw(t, army, film, frame, opts = {}) {
     focus[1] = -3.85;
     for (let i of [-1, 1]) {
       actor(
-        { ...units[i < 0 ? 2 : 77], id: i },
+        { ...units[(opts.homePair || [2, 77])[i < 0 ? 0 : 1]], id: i },
         i * 2.02,
         i < 0 ? 0.04 : 0.08 + 0.12 * Math.sin(t * 0.002),
         0,
@@ -2812,7 +3025,12 @@ export function draw(t, army, film, frame, opts = {}) {
           yaw: -i * 0.53 + 0.09 * Math.sin(t * 0.001),
           phase: t * 0.002,
           swing: Math.max(0, Math.sin(t * 0.002 + i)) ** 4,
-          size: i < 0 ? 1.55 : 2.05,
+          size:
+            opts.homePair?.[0] === 2
+              ? i < 0
+                ? 1.55
+                : 2.05
+              : 1.84 / units[opts.homePair?.[i < 0 ? 0 : 1] ?? 2].size,
           t,
         },
       );
@@ -2853,6 +3071,20 @@ export function draw(t, army, film, frame, opts = {}) {
           t,
           Math.floor(t / 300) % 2 === 0,
         );
+      if (opts.ghost?.speed && !opts.taken && ![1, 8].includes(opts.order)) {
+        const lane =
+          opts.order === 2 ? -rows + 1 : opts.order === 3 ? rows - 1 : z;
+        const end = arena.river
+          ? arena.lanes.reduce((a, b) =>
+              Math.abs(lane - b) < Math.abs(lane - a) ? b : a,
+            )
+          : lane;
+        for (let j = 1; j < 17; j++) {
+          const X = x * (1 - j / 17),
+            Z = z + ((end - z) * j) / 17;
+          folk.put(gold, X, surface(X, Z) + 0.18, Z, 0.109, 0.05, 0.109, 2);
+        }
+      }
       if (opts.reach)
         for (let j = 0; j < 36; j++) {
           let a = (j * Math.PI) / 18 + t * 0.0004;
@@ -2918,6 +3150,25 @@ export function draw(t, army, film, frame, opts = {}) {
         if (u.r === 21) return; // blew itself up
         if ((u.r >= 8 && u.r < 16) || info?.drown) {
           // buildings crumble, drowned units sink
+          if (!info?.drown) {
+            const q = Math.min(gone / 10, 1);
+            for (let j = 0; j < (quality === 1 ? 9 : 3); j++) {
+              const r = q * (0.43 + j * 0.12),
+                a = j * 2.4 + id;
+              folk.put(
+                j % 2 ? 0x977456 : colors[u.i],
+                x + Math.cos(a) * r,
+                ground + 0.1 + Math.sin(q * Math.PI) * (1 + j * 0.11),
+                z + Math.sin(a) * r,
+                0.26,
+                0.21,
+                0.22,
+                7,
+                a * q,
+                6 * q,
+              );
+            }
+          }
           if (gone > 10) return;
           if (info?.pit) {
             // knocked off the cliff: tumble outwards and drop out of sight
@@ -2959,7 +3210,8 @@ export function draw(t, army, film, frame, opts = {}) {
         z += dz * power * 1.9 * e;
         let y =
           elevation(theme, x, z) +
-          Math.sin(Math.min(1, gone / 10) * Math.PI) * power * 1.5;
+          Math.sin(Math.min(1, gone / 10) * Math.PI) * power * 1.5 +
+          Math.max(0, 1 - Math.abs(gone - 12) / 2) * power * 0.22;
         folk.put(
           0x425058,
           x,
@@ -2978,6 +3230,7 @@ export function draw(t, army, film, frame, opts = {}) {
           air: d < 1 ? 1 : 0,
           t: d < 1 ? t : 0,
           corpse: d >= 1,
+          joints: fallPose(u, gone, power),
           hit: 1,
         });
         return;
@@ -2990,7 +3243,33 @@ export function draw(t, army, film, frame, opts = {}) {
         face += 0.28 * Math.sin(frame * 1.7);
       }
       if (party) swing = 0.85 + 0.15 * Math.cos(frame);
-      let lift = air > 0.02 ? air : 0;
+      const stride = frame * speed * 0.62 + id,
+        leap =
+          u.name === "Kangaroo" && moving
+            ? Math.abs(Math.sin(stride * 0.47))
+            : 0;
+      const flying =
+        u.name === "Dragon" ? 1.16 + 0.19 * Math.sin(frame * 0.34 + id) : 0;
+      const charging = u.name === "Mammoth" && moving;
+      let lift = Math.max(0, air) + flying + leap * 0.69;
+      if (hitPulse > 0.1 && quality === 1)
+        for (let j = 0; j < 4; j++) {
+          const q = 1 - hitPulse,
+            a = id + j * 1.57;
+          folk.put(
+            gold,
+            x + q * Math.cos(a),
+            ground + lift + 0.6 + q * (1 + j * 0.2),
+            z + q * Math.sin(a),
+            0.045,
+            0.19 * hitPulse,
+            0.045,
+            0,
+            a,
+            q,
+            a,
+          );
+        }
       folk.put(
         0x425058,
         x,
@@ -3024,7 +3303,7 @@ export function draw(t, army, film, frame, opts = {}) {
           );
         }
       let spin = u.r === 19 && swing > 0 ? (1 - swing) * Math.PI * 2 : 0,
-        knocked = !(act & 1) && lift > 0.15,
+        knocked = !(act & 1) && air > 0.15,
         dizzy = act & 8 ? Math.sin(t * 0.012 + id) * 0.18 : 0;
       actor(
         u,
@@ -3040,7 +3319,9 @@ export function draw(t, army, film, frame, opts = {}) {
           yaw: face + spin + (party ? 0.55 * Math.sin(frame) : 0),
           pitch:
             (act & 1 ? 0.35 : knocked ? -Math.min(1.4, lift * 1.1) : 0) +
-            (moving ? (act & 2 ? 0.32 : 0.1) : 0) +
+            (moving ? (charging ? 0.29 : act & 2 ? 0.32 : 0.1) : 0) +
+            leap * 0.28 -
+            flying * 0.09 +
             ([0, 1, 4, 5, 16, 17].includes(u.r) ? swing * 0.22 : -swing * 0.1) -
             hitPulse * 0.22,
           roll:
@@ -3048,9 +3329,10 @@ export function draw(t, army, film, frame, opts = {}) {
             (knocked ? 0.7 * Math.sin(frame) : 0) +
             (moving ? 0.07 * Math.sin(frame * speed * 0.62 + id) : 0) +
             dizzy,
-          phase: moving ? frame * speed * 0.62 + id : 0,
+          phase: moving ? stride * (charging ? 0.68 : 1 + (id % 5) * 0.025) : 0,
           move: moving,
           swing,
+          party,
           hit: hitPulse,
           air: knocked ? lift : 0,
           act,
@@ -3062,17 +3344,51 @@ export function draw(t, army, film, frame, opts = {}) {
       );
     });
     effects(film, frame);
+    if (
+      frame > film.result.tick - 8 &&
+      film.result.winner >= 0 &&
+      quality === 1
+    ) {
+      const progress = (frame - film.result.tick + 8) / 8;
+      const center = film.all.find(
+        (u) => u.i === film.result.winner && rows[u.id]?.[2] > 0,
+      );
+      if (center)
+        for (let k = 0; k < 38; k++) {
+          const [x, z] = rows[center.id],
+            r = progress * (2 + (k % 5));
+          folk.put(
+            k % 2 ? gold : colors[center.i],
+            x + r * Math.cos(k * 2.4),
+            0.4 + progress * (5 + (k % 7)) - 5 * progress ** 2,
+            z + r * Math.sin(k * 2.4),
+            0.1,
+            0.23,
+            0.04,
+            0,
+            k + frame,
+            k,
+          );
+        }
+    }
     if (opts.camera === "Cinema") {
       let e = opts.shot,
         a = rows[e?.id],
         q = e ? Math.min(1, (14 - Math.abs(frame - e.tick)) / 6) : 0;
       q = q * q * (3 - 2 * q);
       let intro = Math.max(0, 1 - frame / 20);
+      let duelZoom = 0;
       if (!e && frame > 20) {
         let survivors = rows
           .map((v, i) => (v[2] > 0 ? i : -1))
           .filter((i) => i !== -1);
-        if (survivors.length <= 4 && survivors.length) {
+        if (opts.duel && survivors.length === 2) {
+          const [one, two] = survivors.map((id) => rows[id]);
+          const gap = Math.hypot(one[0] - two[0], one[1] - two[1]);
+          a = [(one[0] + two[0]) / 2, (one[1] + two[1]) / 2];
+          q = 1;
+          duelZoom = Math.min(3.8, Math.max(0.85, (cols * 1.3) / (gap + 5)));
+        } else if (survivors.length <= 4 && survivors.length) {
           a = rows[survivors[0]];
           q = 0.45;
         }
@@ -3081,6 +3397,7 @@ export function draw(t, army, film, frame, opts = {}) {
       tilt = 0.75 - q * 0.31 - intro * 0.36;
       let crowd = Math.min(1, Math.max(0, (rows.length - 35) / 85));
       zoom = 1.06 + q * (1.48 - crowd * 1.1) + intro * 0.21;
+      if (duelZoom) zoom = duelZoom;
       tilt += crowd * 0.28;
       focus = [
         (1 - 0.45 * crowd) * q * (a?.[0] ?? e?.x ?? 0),
@@ -3090,14 +3407,14 @@ export function draw(t, army, film, frame, opts = {}) {
     if (opts.camera === "Follow" || opts.camera === "POV") {
       let a = rows[opts.follow] || rows[0],
         want = (a[6] ?? 0) + Math.PI;
-      focus = [a[0], a[1]];
+      focus = [a[0], a[1] - (a[7] || 0) * 0.9];
       zoom = (large ? 1.64 : 1) * (opts.camera === "POV" ? 4.2 : 2.6);
       tilt = opts.camera === "POV" ? 0.22 : 0.62;
       follow = follow === null ? want : follow + turn(follow, want) * 0.06;
       pan = follow;
     } else follow = null;
   }
-  if (active !== "home") weather(t);
+  if (active !== "home" && quality > 0.5) weather(t);
   fit();
   folk.flush();
   glass.flush();

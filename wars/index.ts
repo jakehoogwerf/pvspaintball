@@ -94,6 +94,7 @@ Deno.serve(async (req) => {
             settings.rule,
             settings.chaos,
             settings.large === true,
+            settings.tactics === true,
           ),
         }),
       );

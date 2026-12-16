@@ -171,7 +171,7 @@ export function sculpt(detail = 1) {
 }
 function bind(shader) {
   shader.vertexShader =
-    "attribute vec4 hinge; attribute vec4 motion; attribute float eyelid; attribute float badge;\n" +
+    "attribute vec4 joints; attribute vec4 hinge; attribute vec4 motion; attribute float eyelid; attribute float badge;\n" +
     shader.vertexShader
       .replace(
         "#include <color_vertex>",
@@ -191,8 +191,8 @@ function bind(shader) {
  mat3 rig(){
    float k=abs(hinge.w),s=sign(hinge.w),a=0.;
    vec3 axis=vec3(1.,0.,0.);
-   if(k==1.)a=s*motion.x;
-   if(k==2.)a=-s*motion.x*.7-motion.y;
+   if(k==1.)a=s*motion.x+(s<0.?joints.x:joints.y);
+   if(k==2.)a=-s*motion.x*.7-motion.y+(s<0.?joints.z:joints.w);
    if(k==3.){a=s*motion.z;axis=vec3(0.,0.,1.);}
    if(k==4.){a=s*motion.z*.64;axis=vec3(0.,1.,0.);}
    if(k==5.)a=-motion.y*.55+motion.z*.14;
@@ -238,6 +238,10 @@ export function cast(scene, build) {
         "eyelid",
         new T.InstancedBufferAttribute(new Float32Array(256), 1),
       );
+      g.setAttribute(
+        "joints",
+        new T.InstancedBufferAttribute(new Float32Array(256 * 4), 4),
+      );
       m = new T.InstancedMesh(g, material, 256);
       m.frustumCulled = false;
       m.customDepthMaterial = depth;
@@ -253,16 +257,43 @@ export function cast(scene, build) {
     m.setColorAt(j, color.set(c));
     m.geometry.attributes.eyelid.setX(
       j,
-      1 - 0.94 * Math.pow(Math.max(0, Math.cos(t * 0.2 + offset + 2)), 256),
+      o.corpse
+        ? 0.06
+        : Math.max(
+            0.06,
+            1 -
+              0.52 * (o.hit || 0) -
+              0.24 * (o.swing || 0) -
+              0.94 * Math.pow(Math.max(0, Math.cos(t * 0.2 + offset + 2)), 256),
+          ),
     );
+    const stride = o.move ? 0.71 * Math.sin(o.phase) : 0.025 * Math.sin(t),
+      swing = o.swing || 0;
+    const crouch =
+      id === 9 && o.move ? 0.8 * Math.abs(Math.sin(o.phase * 0.47)) : 0;
+    const strike = o.party ? 2.55 : swing * (1.06 + (id % 5) * 0.1);
+    const joints = m.geometry.attributes.joints;
+    if (o.joints) joints.setXYZW(j, ...o.joints);
+    else
+      joints.setXYZW(
+        j,
+        crouch,
+        crouch,
+        o.party ? 0 : strike * 0.43,
+        -(o.hit || 0) * 0.4,
+      );
     m.geometry.attributes.motion.setXYZW(
       j,
-      o.air > 0.15
-        ? Math.sin(t * 4)
-        : o.move
-          ? 0.71 * Math.sin(o.phase)
-          : 0.025 * Math.sin(t),
-      1.23 * (o.swing || 0),
+      o.joints
+        ? 0
+        : o.air > 0.15
+          ? Math.sin(t * 2.4 + id) * 1.25
+          : id === 9
+            ? 0
+            : stride,
+      o.joints
+        ? 0
+        : strike + (o.air > 0.15 ? 0.85 + 0.55 * Math.cos(t * 2) : 0),
       o.corpse ? 0 : 0.65 * Math.sin(t),
       o.corpse ? -1 : o.flash ? 1 : 0,
     );
@@ -276,6 +307,7 @@ export function cast(scene, build) {
           m.instanceColor,
           m.geometry.attributes.eyelid,
           m.geometry.attributes.motion,
+          m.geometry.attributes.joints,
         ]) {
           a.clearUpdateRanges();
           a.addUpdateRange(0, m.count * a.itemSize);

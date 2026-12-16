@@ -1045,6 +1045,10 @@ export function model(id, detail) {
     let dark = [0x672d23, 0x39202a, 0x20172b, 0x231823, W, bronze, ink, slate][
       s
     ];
+    const jaw = [0.78, 1.12, 0.92, 1.25, 0.87][id % 5],
+      brow = ((id % 7) - 3) * 0.068;
+    w *= 0.93 + (id % 4) * 0.05;
+    k *= 0.96 + ((id * 3) % 5) * 0.02;
     const kid = k < 0.9,
       head = k * 1.295,
       R = kid ? 0.314 : 0.287,
@@ -1210,8 +1214,8 @@ export function model(id, detail) {
     // Sculpted cheeks and a tapered jaw.
     l(skin, [
       [head - R, 0.01],
-      [head - R * 0.89, R * 0.474, R * 0.56, 0.051],
-      [head - R * 0.62, R * 0.817, R * 0.804, 0.022],
+      [head - R * 0.89, R * 0.474 * jaw, R * 0.56, 0.051],
+      [head - R * 0.62, R * 0.817 * (0.58 + 0.42 * jaw), R * 0.804, 0.022],
       [head - R * 0.2, R, R * 0.96],
       [head + 0.069, R * 0.989, R * 0.96],
       [head + 0.183, R * 0.805, R * 0.782],
@@ -1220,7 +1224,15 @@ export function model(id, detail) {
     ]);
     for (let i of pair)
       b(skin, i * R * 0.965, head - 0.05, 0, 0.062, 0.09, 0.055);
-    b(skin, 0, head - 0.085, R * 0.937, 0.051, 0.044, 0.04);
+    b(
+      skin,
+      0,
+      head - 0.085,
+      R * 0.937,
+      0.051 * jaw,
+      0.044,
+      0.03 + (id % 4) * 0.008,
+    );
     if (detail)
       a(
         leather,
@@ -1231,11 +1243,36 @@ export function model(id, detail) {
     eyes(
       head - 0.012,
       R * 0.857,
-      0.118,
-      kid ? 0.063 : 0.052,
+      0.105 + (id % 5) * 0.006,
+      (kid ? 0.063 : 0.052) * (1 + brow * 0.45),
       s === 6 ? mint : W,
-      metal ? 0.235 : 0,
+      metal ? 0.235 : brow,
     );
+    if (detail && hair !== "ninja") {
+      for (const i of pair) {
+        b(
+          dark,
+          i * 0.119,
+          head + 0.078,
+          0.259,
+          0.068,
+          0.014,
+          0.019,
+          0,
+          i * 0.36,
+          i * brow,
+        );
+        if (id % 4 === 1)
+          for (let j = 0; j < 3; j++)
+            b(
+              leather,
+              i * (0.129 + j * 0.022),
+              head - 0.098 + (j % 2) * 0.013,
+              0.239 - j * 0.015,
+              0.008,
+            );
+      }
+    }
     if (!["bald", "ninja", "rock"].includes(hair)) {
       b(dark, 0, head + 0.112, -0.056, R * 1.055, 0.202, R);
       for (let i of pair)

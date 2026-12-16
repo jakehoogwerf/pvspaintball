@@ -1,3 +1,5 @@
+import { portraits, turntable } from "./gallery.js";
+import { previewMap } from "./view.js";
 import { edge, depth } from "./engine.js";
 import { permitted, decide, guides, terrainTips } from "./engine.js";
 import { direct } from "./reel.js";
@@ -287,7 +289,7 @@ function home() {
 function guide() {
   pop(
     "Your first battle",
-    "<p>Try Chaos Mode for surprise events, or pick one modifier. Watch in Cinema for slow-motion close-ups. Use ‹ and › to step through the action, Studio to inspect or bookmark, and Highlights for the best moments.</p><div class=mode><b>1 &nbsp; Enter a room</b><p>Sign in with your paintball key or create a profile. Host a room and share its code privately. Either teacher can deploy first.</p><b>2 &nbsp; Build an army</b><p>Your half is highlighted by your team colour. Pick a faction, then click or drag to place a squad. Right-click removes pieces. Try Auto-fill for a starter army.</p><b>3 &nbsp; Lock in</b><p>Each submission is final. Wait for confirmation before closing. The second submission triggers the battle. Open My battles anytime to watch it.</p></div><p>Hold position lasts 20 seconds. Guard stays near its starting point for 14 seconds. Command powers trigger at your chosen time. If time expires, surviving combat health breaks ties. Buildings other than keeps and recruitment halls need active fighters to stay in play.</p>" +
+    "<p>Try Chaos Mode for surprise events, or pick one modifier. Watch in Cinema for slow-motion close-ups. Use ‹ and › to step through the action, Studio to inspect or bookmark, and Highlights for the best moments.</p><div class=mode><b>1 &nbsp; Enter a room</b><p>Sign in with your paintball key or create a profile. Host a room and share its code privately. Either teacher can deploy first.</p><b>2 &nbsp; Build an army</b><p>Your half is highlighted by your team colour. Pick a faction, then click or drag to place a squad. Drag a placed unit in Single mode to move it. Right-click removes pieces. Use WASD to pan, R to rotate a formation and Roster to collapse the tray. The dotted line estimates the opening route. Try Auto-fill for a starter army.</p><b>3 &nbsp; Lock in</b><p>Each submission is final. Wait for confirmation before closing. The second submission triggers the battle. Open My battles anytime to watch it.</p></div><p>Hold position lasts 20 seconds. Guard stays near its starting point for 14 seconds. Command powers trigger at your chosen time. If time expires, surviving combat health breaks ties. Buildings other than keeps and recruitment halls need active fighters to stay in play.</p>" +
       btn("Try the sandbox", "configure(true)", "primary"),
   );
 }
@@ -498,7 +500,7 @@ function configure(solo) {
         +!!s.chaos,
         "changeMode(" + solo + ")",
       ) +
-      "</label></div><div class=mode><b>" +
+      ' </label></div><canvas id="terrainCard" width="720" height="258" aria-label="Arena preview"></canvas><div class=mode><b>' +
       (s.rule === 11
         ? "Blue’s first mobile unit becomes a giant. Red brings a full army.<br>"
         : "") +
@@ -521,6 +523,7 @@ function configure(solo) {
         "primary full",
       ),
   );
+  if ($("terrainCard")) previewMap(s.map, $("terrainCard"));
 }
 function updateSettings() {
   settings = {
@@ -557,7 +560,11 @@ async function createRoom(solo) {
   }
   busy = true;
   try {
-    accept(await db("host", { settings: { ...settings, large: true } }));
+    accept(
+      await db("host", {
+        settings: { ...settings, large: true, tactics: true },
+      }),
+    );
   } finally {
     busy = false;
   }
@@ -595,7 +602,16 @@ function accept(r) {
   spacing = 1;
   rotation = 0;
   go("deploy");
-  ground(r.state.map, "deploy", r.side, r.state.mode, r.state.large);
+  ground(
+    r.state.map,
+    "deploy",
+    r.side,
+    r.state.mode,
+    r.state.large,
+    [],
+    [],
+    r.state.tactics,
+  );
   if (r.state.mode === 16) {
     selected = r.state.picks[team][0];
     fac = units[selected].f;
@@ -676,6 +692,9 @@ function waitScreen() {
     room.side,
     room.state.mode,
     room.state.large,
+    [],
+    [],
+    room.state.tactics,
   );
   army = room.armies[room.side];
   ui.innerHTML =
@@ -744,6 +763,7 @@ function planner() {
     "</div><div class=row><span id=rival class=muted>" +
     esc(rival()) +
     "</span>" +
+    btn("Inspect", "showModel()") +
     btn("Find", "catalogue()") +
     btn("Round " + room.turn + " · " + modes[s.mode], "worldMap()") +
     '</div></header><div class="strip between"><div class=row>' +
@@ -763,6 +783,7 @@ function planner() {
       ? btn(team ? "Copy blue → red" : "Copy red → blue", "mirrorTeam()") +
         btn("Clear " + (team ? "red" : "blue"), "clearArmy()")
       : "") +
+    btn("Formation", "toolsBox()") +
     btn("Command", "commandPanel()") +
     "</div></div><div class=float><span class=status>" +
     maps[s.map] +
@@ -778,6 +799,7 @@ function planner() {
     btn("My side", "cameraPlan('side')") +
     btn("Orbit", "cameraPlan('orbit')") +
     btn("Pan", "cameraPlan('pan')") +
+    btn("Roster", "focusMode()") +
     "<small>Scroll to zoom</small></div><div class=dock><nav id=nav></nav><div id=cards class=cards></div><div class=action><div><span class=total id=budget></span><small id=count></small></div><p id=detail></p><div class=row>" +
     btn("Auto-fill", "autoFill()") +
     btn("Orders", "ordersBox()") +
@@ -833,9 +855,12 @@ function cards() {
     .map((n) => {
       let u = spec(army, n);
       return btn(
-        "<i class=glyph>" +
-          glyph[u.r] +
-          "</i><span>" +
+        (n < 0
+          ? "<i class=glyph>" + glyph[u.r] + "</i>"
+          : '<canvas class=portrait width=112 height=112 data-model="' +
+            n +
+            '"></canvas>') +
+          "<span>" +
           esc(u.name) +
           "<small>" +
           u.trait +
@@ -853,7 +878,26 @@ function cards() {
       el.innerText +
       " · " +
       stats(spec(army, ids[[...$("cards").children].indexOf(el)]));
+  portraits($("cards"), team);
+  $("cards")
+    .querySelector(".active")
+    ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+
   updateArmy();
+}
+function showModel() {
+  const u = spec(army, selected);
+  if (selected < 0)
+    return notice("Custom units can be viewed on the battlefield.");
+  pop(
+    esc(u.name),
+    '<canvas tabindex=0 aria-label="Rotate model" id=turntable width=720 height=720></canvas><small>Drag or use ← → to rotate</small><p>' +
+      stats(u) +
+      "</p><p>" +
+      esc(tips[u.r] || u.trait) +
+      "</p>",
+  );
+  turntable($("turntable"), selected, team);
 }
 function stats(u) {
   return (
@@ -1085,7 +1129,7 @@ function toolsBox() {
       select("slot", ["Slot 1", "Slot 2", "Slot 3"], 0) +
       btn("Save army", "saveArmy()") +
       btn("Load army", "loadArmy()") +
-      "</p></div><p>Press R to rotate. Scroll to zoom. Double-click a unit to inspect it. Ctrl+Z undoes the last stroke.</p>",
+      "</p></div><p>Press R to rotate. Scroll to zoom. Select a unit and click Inspect. Ctrl+Z undoes the last stroke.</p>",
   );
 }
 function turnGroup() {
@@ -1423,11 +1467,21 @@ function replay() {
   room.result = film.result;
   room.next = advance(room.state, room.armies, film.result.winner, film.result);
   record();
-  ground(room.state.map, "play", room.side, room.state.mode, room.state.large);
+  ground(
+    room.state.map,
+    "play",
+    room.side,
+    room.state.mode,
+    room.state.large,
+    [],
+    [],
+    room.state.tactics,
+  );
   frame = 0;
   playing = true;
   last = performance.now();
   speed = 1;
+  wake();
   direct(film, room.names);
   let markKey = key("marks." + room.code + "." + room.turn);
   opts = {
@@ -1552,6 +1606,26 @@ function results() {
       " damage · " +
       a.kills +
       " KOs</div>" +
+      "<details class=breakdown><summary>Unit performance</summary><table><thead><tr><th>Unit</th><th>Damage</th><th>KOs</th><th>HP left</th></tr></thead><tbody>" +
+      film.all
+        .slice()
+        .sort((a, b) => b.damage - a.damage)
+        .map(
+          (u) =>
+            '<tr><td class="' +
+            (u.i ? "red" : "blue") +
+            '">' +
+            esc(u.name) +
+            "</td><td>" +
+            Math.round(u.damage) +
+            "</td><td>" +
+            u.kills +
+            "</td><td>" +
+            Math.max(0, Math.round(u.hp)) +
+            "</td></tr>",
+        )
+        .join("") +
+      "</tbody></table></details>" +
       standings(room.next) +
       '<div class="row wrap">' +
       btn("Newspaper", "headline()") +
@@ -1581,16 +1655,21 @@ function hud() {
   ].forEach((v, i) => {
     if (v[2] > 0) count[film.all[i].i]++;
   });
+  opts.duel = count[0] === 1 && count[1] === 1;
+  if (opts.duel && opts.duelStart === undefined) opts.duelStart = frame;
   $("alive").textContent =
     room.state.mode === 5
       ? "Hill " +
         (film.timeline[Math.max(0, Math.floor(frame) - 1)] || [0, 0])
           .map((n) => (n / 10).toFixed(1))
           .join(" / ")
-      : count.join(" : ");
+      : opts.duel
+        ? "FINAL DUEL"
+        : count.join(" : ");
   let rows =
     film.frames[Math.min(film.frames.length - 1, Math.floor(frame / 2))];
-  if ($("legends"))
+  if ($("legends") && opts.lastRows !== rows) {
+    opts.lastRows = rows;
     $("legends").innerHTML = film.all
       .filter((a) => (a.boss || a.leader) && rows[a.id]?.[2])
       .slice(0, 4)
@@ -1607,6 +1686,7 @@ function hud() {
           '"></progress></div>',
       )
       .join("");
+  }
   $("seek").value = frame;
   $("time").textContent = (frame / 10).toFixed(1) + "s";
   $("toggle").textContent = playing ? "Pause" : "Play";
@@ -1627,18 +1707,30 @@ function hud() {
     opts.feed = feed;
   }
 }
+let homePair = [2, 77];
 function animate(t) {
   requestAnimationFrame(animate);
   let dt = Math.max(0, Math.min(t - last, 250));
   last = t;
+  if (phase !== "deploy" || modal.open) keys.clear();
+  if (keys.size && !drag) {
+    const step = Math.min(dt, 42) * 0.47;
+    orbit(
+      (+keys.has("KeyA") - keys.has("KeyD")) * step,
+      (+keys.has("KeyW") - keys.has("KeyS")) * step,
+      true,
+    );
+    hover = null;
+    dirty = true;
+  }
   if (document.hidden || (modal.open && !dirty)) return;
   if (phase === "play" && playing && !modal.open) {
     frame +=
       ((dt * speed) / 100) *
       (opts.camera === "Cinema" &&
       speed === 1 &&
-      opts.shot &&
-      Math.abs(frame - opts.shot.tick) < 4
+      ((opts.shot && Math.abs(frame - opts.shot.tick) < 4) ||
+        (opts.duel && frame >= opts.duelStart && frame - opts.duelStart < 4))
         ? 0.38
         : 1);
     if (opts.queue && frame >= opts.stop) {
@@ -1649,13 +1741,40 @@ function animate(t) {
     dirty = true;
   }
   if (phase === "play" && playing && t - lastDraw < 1000 / cap) return;
-  if (phase === "play" && playing && auto && dt > 57 && ++slowFrames === 12)
-    low(true, true);
+  if (phase === "play" && playing && auto && !economy) {
+    slowFrames = Math.max(0, slowFrames + (dt > 57 ? 2 : -0.1));
+    if (slowFrames >= 16 && !opts.reduced) {
+      low(true, false);
+      opts.reduced = 1;
+    }
+    if (slowFrames >= 38 && opts.reduced === 1) {
+      low(true, true);
+      opts.reduced = 2;
+    }
+    if (slowFrames === 0 && opts.reduced) {
+      low(quality, false);
+      opts.reduced = 0;
+    }
+  }
   if (!dirty && (phase !== "home" || t - lastDraw < 45)) return;
   lastDraw = t;
   dirty = false;
 
   if (phase === "play") hud();
+  if (phase === "home") {
+    let j = Math.floor(t / 10000) % 4;
+    let pair = [
+      [2, 77],
+      [39, 27],
+      [43, 46],
+      [44, 95],
+    ][j];
+    document.querySelectorAll(".matchup b").forEach((el, i) => {
+      const name = units[pair[i]].name;
+      if (el.textContent !== name) el.textContent = name;
+    });
+    homePair = pair;
+  }
   draw(
     t,
     army,
@@ -1665,8 +1784,9 @@ function animate(t) {
       ? {
           hover,
           box,
-          reach: erasing ? 0 : spec(army, selected).range,
-          ghost: erasing ? null : spec(army, selected),
+          order: drag?.unit?.[3] ?? order,
+          reach: erasing ? 0 : spec(army, drag?.unit?.[0] ?? selected).range,
+          ghost: erasing ? null : spec(army, drag?.unit?.[0] ?? selected),
           side: team,
           taken:
             hover &&
@@ -1679,7 +1799,7 @@ function animate(t) {
         }
       : phase === "play"
         ? opts
-        : {},
+        : { homePair },
   );
 }
 window.onresize = () => (dirty = true);
@@ -1698,6 +1818,16 @@ canvas.onpointerdown = (e) => {
       originCell = pick(e);
       box = [originCell, originCell];
       return;
+    }
+    const [x, z] = pick(e);
+    if (!erasing && !drag.right && form === 0) {
+      const row = army.list.find(
+        (v) => v[1] === x * (team ? 1 : -1) && v[2] === z,
+      );
+      if (row) {
+        drag.unit = row;
+        return;
+      }
     }
     push();
     painted = null;
@@ -1727,6 +1857,7 @@ canvas.onpointermove = (e) => {
         ? pos
         : null;
     dirty = true;
+    if (drag?.unit) return;
     if (drag && hover && String(pos) !== painted) {
       if (painted && form === 0) {
         let [x, z] = painted.split(",").map(Number),
@@ -1750,6 +1881,36 @@ canvas.onpointermove = (e) => {
     drag.y = e.clientY;
     dirty = true;
   }
+};
+canvas.onpointerup = (e) => {
+  if (!drag?.unit || phase !== "deploy") return;
+  const v = drag.unit,
+    [X, z] = pick(e),
+    x = X * (team ? 1 : -1);
+  if (v[1] === x && v[2] === z) return;
+  if (
+    !army.list.includes(v) ||
+    x < 4 ||
+    x > edge(room.state.map, room.state.large) ||
+    Math.abs(z) > depth(room.state.large)
+  )
+    return;
+  if (
+    army.list.some((r) => r[1] === x && r[2] === z) ||
+    (([2, 6].includes(room.state.mode) || (room.state.mode === 12 && !team)) &&
+      x === edge(room.state.map, room.state.large) &&
+      !z)
+  )
+    return notice("That square is occupied");
+  push();
+  const old = v.slice(1, 3);
+  army.tags ??= {};
+  let tag = army.tags[old];
+  delete army.tags[old];
+  v[1] = x;
+  v[2] = z;
+  army.tags[[x, z]] = tag || 0;
+  updateArmy();
 };
 canvas.onlostpointercapture = () => {
   drag = null;
@@ -1778,8 +1939,29 @@ canvas.onwheel = (e) => {
     dirty = true;
   }
 };
+const keys = new Set();
+window.addEventListener("keyup", (e) => keys.delete(e.code));
+window.addEventListener("blur", () => keys.clear());
+let hideTimer;
+function wake() {
+  document.body.classList.remove("watching");
+  clearTimeout(hideTimer);
+  if (phase === "play")
+    hideTimer = setTimeout(() => {
+      if (phase === "play" && playing && !modal.open)
+        document.body.classList.add("watching");
+    }, 3600);
+}
+window.addEventListener("pointermove", wake);
+window.addEventListener("pointerdown", wake);
 window.onkeydown = (e) => {
+  wake();
   if (modal.open || /INPUT|SELECT/.test(e.target.tagName)) return;
+  if (phase === "deploy" && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    if (["KeyW", "KeyA", "KeyS", "KeyD"].includes(e.code)) keys.add(e.code);
+    if (e.code === "KeyR" && !e.repeat) turnGroup();
+    if (e.code === "Escape") cameraPlan("reset");
+  }
   if (phase === "deploy" && e.ctrlKey && e.key === "z") {
     e.preventDefault();
     e.shiftKey ? redoArmy() : undoArmy();
@@ -2644,6 +2826,7 @@ function graphics() {
 
 Object.assign(window, {
   cameraPlan,
+  showModel,
   act,
   refreshPrep,
   catalogue,
