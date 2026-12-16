@@ -1,5 +1,17 @@
 // Fixed steps, seeded randomness and fixed-point positions keep server and replay in sync.
-export const edge = (id) => (id >= 22 ? 18 : 14);
+export const edge = (id, large = false) =>
+  large ? (id >= 22 ? 30 : 24) : id >= 22 ? 18 : 14;
+export const depth = (large) => (large ? 13 : 7);
+export const crossing = (tick, large) =>
+  large ? (tick % 80) * 0.35 - 14 : (tick % 80) * 0.2 - 8;
+export function ring(radius, tick) {
+  return Math.max(
+    1,
+    radius === 17 ? 17 - tick * 0.04 : radius - ((radius - 1) * tick) / 400,
+  );
+}
+export const ringStart = (map, large) =>
+  large ? Math.ceil(Math.hypot(edge(map, true) + 1, 14)) : 17;
 export const campus = [
   "School Playground",
   "Shopping Centre",
@@ -537,7 +549,20 @@ export function custom(c) {
   u.cost += (u.gift ? 80 : 0) + (u.bonus ? 65 : 0) + (u.mind ? 25 : 0);
   return u;
 }
-export function terrain(id) {
+export function terrain(id, large = false) {
+  const field = baseTerrain(id);
+  if (large) {
+    field.lanes = field.lanes.map((z) => z * 2);
+    field.blocks.forEach((b) => (b.z *= 1.7));
+    field.zones.forEach((b) => {
+      b.x *= 1.65;
+      b.z *= 1.65;
+      b.r *= 1.45;
+    });
+  }
+  return field;
+}
+function baseTerrain(id) {
   if (id >= 22) {
     let j = id - 22,
       blocks = [],
@@ -627,6 +652,7 @@ export function state(
   manual = true,
   rule = 0,
   chaos = false,
+  large = true,
 ) {
   if (!Number.isInteger(rule) || !rules[rule]) throw Error("Invalid modifier");
   if (!modes[mode] || !maps[map] || ![1000, 1800, 3000, 5000].includes(budget))
@@ -642,6 +668,7 @@ export function state(
     rule,
     chaos: !!chaos,
     edition: 13,
+    large: large === true,
     surprise:
       mode === 7 || chaos || rule === 10 || rule === 7
         ? crypto.getRandomValues(new Uint32Array(1))[0]
@@ -709,12 +736,12 @@ export function valid(a, s, i) {
       !spec(a, n) ||
       !orders[o] ||
       x < 4 ||
-      x > edge(s.map) ||
-      z < -7 ||
-      z > 7 ||
+      x > edge(s.map, s.large) ||
+      z < -depth(s.large) ||
+      z > depth(s.large) ||
       set.has(key) ||
       ((s.mode === 2 || s.mode === 6 || (s.mode === 12 && !i)) &&
-        x === edge(s.map) &&
+        x === edge(s.map, s.large) &&
         !z)
     )
       throw Error("Check placement and remove overlaps.");
@@ -810,10 +837,17 @@ export function advance(s, armies, winner, summary = {}) {
 const clamp = (v, n) => Math.max(-n, Math.min(n, v)),
   fix = (v) => Math.round(v * 1000) / 1000;
 export function battle(s, armies, capture = true) {
+  const rows = depth(s.large),
+    limit = rows + 0.6,
+    rear = s.large ? edge(s.map, true) - 1 : 13,
+    radius = ringStart(s.map, s.large);
   let seed = (s.surprise || 0) + 9931 + s.round * 397 + s.map * 31;
   const rand = () =>
     (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-  const { river, lanes, blocks, zones, storm, wind, moon } = terrain(s.map),
+  const { river, lanes, blocks, zones, storm, wind, moon } = terrain(
+      s.map,
+      s.large,
+    ),
     clouds = [],
     strikes = [],
     all = [],
@@ -898,17 +932,18 @@ export function battle(s, armies, capture = true) {
   for (let i = 0; i < 2; i++) {
     if (s.mode === 4 && s.lands[s.target] === i)
       for (let [idx, u] of (s.garrisons[s.target] || []).entries())
-        add(i, units[u], sign(i) * 13, -6 + idx * 4, 6);
+        add(i, units[u], sign(i) * rear, -6 + idx * 4, 6);
     if (s.mode === 6)
       add(
         i,
         { ...units[2], leader: true, hp: 410, speed: 0.55 },
-        sign(i) * edge(s.map),
+        sign(i) * edge(s.map, s.large),
         0,
         1,
       );
-    if (s.mode === 12 && !i) add(i, { ...keep, hp: 850 }, -edge(s.map), 0);
-    if (s.mode === 2) add(i, keep, sign(i) * edge(s.map), 0);
+    if (s.mode === 12 && !i)
+      add(i, { ...keep, hp: 850 }, -edge(s.map, s.large), 0);
+    if (s.mode === 2) add(i, keep, sign(i) * edge(s.map, s.large), 0);
     let count = {};
     for (let [j, [n, x, z, o]] of armies[i].list.entries()) {
       if (!modern) {
@@ -993,7 +1028,7 @@ export function battle(s, armies, capture = true) {
       if (
         s.mode === 13 &&
         tick % 5 === 0 &&
-        Math.hypot(a.x, a.z) > Math.max(1, 17 - tick * 0.04)
+        Math.hypot(a.x, a.z) > ring(radius, tick)
       )
         burn(a, 14);
       if (a.speed) {
@@ -1031,7 +1066,7 @@ export function battle(s, armies, capture = true) {
         }
         if (
           (s.map === 29 || s.map === 33) &&
-          Math.abs(a.z - ((tick % 80) * 0.2 - 8)) < 0.4 &&
+          Math.abs(a.z - crossing(tick, s.large)) < 0.4 &&
           mid
         ) {
           a.vx += 0.6;
@@ -1310,7 +1345,7 @@ export function battle(s, armies, capture = true) {
     if (rule === 12 && tick % 85 === 0 && tick < 360)
       for (let i of [0, 1])
         for (let j = -2; j <= 2 && all.length < (modern ? 222 : 194); j++) {
-          add(i, units[(tick + j + 7) % 60], sign(i) * 13, j * 2);
+          add(i, units[(tick + j + 7) % 60], sign(i) * rear, j * 2);
           if (!j) note("Reinforcements arrive", all.at(-1), 4);
         }
     if (s.chaos && tick % 68 === 28) {
@@ -1394,7 +1429,7 @@ export function battle(s, armies, capture = true) {
           }
         if (army.power === 2) effects[i] = tick + 70;
         if (army.power === 3)
-          for (let z of [-2, 0, 2]) add(i, units[4], sign(i) * 13, z);
+          for (let z of [-2, 0, 2]) add(i, units[4], sign(i) * rear, z);
         if (army.power === 4 && teams[1 - i].length && teams[i].length) {
           let b = teams[1 - i][Math.floor(rand() * teams[1 - i].length)],
             a = teams[i][0];
@@ -1594,8 +1629,11 @@ export function battle(s, armies, capture = true) {
         }
         if (far) {
           let gap = Math.sqrt(best),
-            x1 = clamp(far.x - ((far.x - a.x) / gap) * 0.7, edge(s.map) + 0.6),
-            z1 = clamp(far.z - ((far.z - a.z) / gap) * 0.7, 7.6);
+            x1 = clamp(
+              far.x - ((far.x - a.x) / gap) * 0.7,
+              edge(s.map, s.large) + 0.6,
+            ),
+            z1 = clamp(far.z - ((far.z - a.z) / gap) * 0.7, limit);
           a.jump = [tick, 9, a.x, a.z, x1, z1];
           a.skill = tick + 75;
           a.face = Math.atan2(x1 - a.x, z1 - a.z);
@@ -1613,8 +1651,10 @@ export function battle(s, armies, capture = true) {
         if (gap > 2.2 && gap < 9) {
           a.hide = tick + 12;
           flash(a, a, 16, 5);
-          a.x = fix(clamp(b.x + ((b.x - a.x) / gap) * 0.8, edge(s.map) + 0.6));
-          a.z = fix(clamp(b.z + ((b.z - a.z) / gap) * 0.8, 7.6));
+          a.x = fix(
+            clamp(b.x + ((b.x - a.x) / gap) * 0.8, edge(s.map, s.large) + 0.6),
+          );
+          a.z = fix(clamp(b.z + ((b.z - a.z) / gap) * 0.8, limit));
           a.face = Math.atan2(b.x - a.x, b.z - a.z);
           a.skill = tick + 60;
           a.next = tick + a.cd;
@@ -1724,10 +1764,11 @@ export function battle(s, armies, capture = true) {
         }
         if (a.order === 6 && tick < 90) {
           x = sign(a.i) * 4;
-          z = Math.max(-7, Math.min(7, (a.id % 15) - 7));
+          z = (a.id % (rows * 2 + 1)) - rows;
         }
       }
-      if (a.order === 7 && a.hp < a.max * 0.3 && tick < 170) x = sign(a.i) * 13;
+      if (a.order === 7 && a.hp < a.max * 0.3 && tick < 170)
+        x = sign(a.i) * rear;
       if (river && Math.abs(a.x) > 1.1 && a.x * x <= 0) {
         let lane = lanes.reduce((n, k) =>
           Math.abs(k - a.z) < Math.abs(n - a.z) ? k : n,
@@ -1799,8 +1840,8 @@ export function battle(s, armies, capture = true) {
           a.flight = Math.max(a.flight || 0, force);
           a.stun = Math.max(a.stun || 0, tick + 4);
         }
-        if (Math.abs(a.x + a.vx) > edge(s.map) + 0.6) a.vx *= -0.75;
-        if (Math.abs(a.z + a.vz) > 7.6) a.vz *= -0.75;
+        if (Math.abs(a.x + a.vx) > edge(s.map, s.large) + 0.6) a.vx *= -0.75;
+        if (Math.abs(a.z + a.vz) > limit) a.vz *= -0.75;
       }
       a.x += a.vx;
       a.z += a.vz;
@@ -1874,8 +1915,8 @@ export function battle(s, armies, capture = true) {
           fallen++;
         } else a.x = Math.sign(a.x || 1) * 1.02;
       }
-      a.x = fix(clamp(a.x, edge(s.map) + 0.6));
-      a.z = fix(clamp(a.z, 7.6));
+      a.x = fix(clamp(a.x, edge(s.map, s.large) + 0.6));
+      a.z = fix(clamp(a.z, limit));
     }
     while (cursor < events.length) {
       let [at, k, id] = events[cursor++],

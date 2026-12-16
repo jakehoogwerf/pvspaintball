@@ -1,6 +1,6 @@
 import { cast } from "./sculpt.js";
 import { model } from "./models.js";
-import { edge } from "./engine.js";
+import { edge, depth, ring, ringStart, crossing } from "./engine.js";
 import * as T from "three";
 import { terrain, elevation, units, spec } from "./engine.js";
 const canvas = document.querySelector("canvas"),
@@ -14,16 +14,16 @@ const scene = new T.Scene(),
   camera = new T.OrthographicCamera(-17, 17, 11, -11, 0.1, 180);
 scene.add(new T.HemisphereLight(0xfff9ed, 0x8983bb, 1.9));
 let sun = new T.DirectionalLight(0xffebc8, 2.2);
-sun.position.set(-10, 22, 10);
+sun.position.set(-16, 35.2, 16);
 scene.add(sun);
 sun.castShadow = true;
 Object.assign(sun.shadow.camera, {
-  left: -19,
-  right: 19,
-  bottom: -17,
-  top: 17,
+  left: -36,
+  right: 36,
+  bottom: -29,
+  top: 29,
   near: 1,
-  far: 58,
+  far: 84,
 });
 sun.shadow.camera.updateProjectionMatrix();
 sun.shadow.mapSize.set(1024, 1024);
@@ -110,7 +110,7 @@ function batch(limit, material = mat, kinds = shapes) {
 const characters = cast(scene, model),
   roster = new Map(units.map((u, i) => [u.name, i]));
 let modelLevel = 1;
-const land = batch(4000),
+const land = batch(6400),
   folk = batch(16000),
   glass = batch(600, glassMat);
 let theme,
@@ -384,7 +384,22 @@ function zone(o, id) {
     }
   }
 }
-export function ground(id, stage, team = 0, game = 0, wreck = [], broken = []) {
+let large = false,
+  cols = 14,
+  rows = 7;
+export function ground(
+  id,
+  stage,
+  team = 0,
+  game = 0,
+  expanded = false,
+  wreck = [],
+  broken = [],
+) {
+  large = expanded;
+  cols = edge(id, large);
+  rows = depth(large);
+  const extra = rows - 7;
   damageKey = 0;
   lighting = -1;
   scene.children[0].intensity = 1.9;
@@ -394,7 +409,7 @@ export function ground(id, stage, team = 0, game = 0, wreck = [], broken = []) {
   sun.color.set(mood && stage !== "home" ? mood[1] : 0xffebc8);
   sun.intensity = mood && stage !== "home" ? mood[2] : 2.2;
   theme = id;
-  arena = terrain(id);
+  arena = terrain(id, large);
   active = stage;
   side = team;
   mode = game;
@@ -410,10 +425,10 @@ export function ground(id, stage, team = 0, game = 0, wreck = [], broken = []) {
         0x91ce66, 0xafbacc, 0xd5a373, 0x8990af, 0xffdc92, 0xd29068, 0x65b56e,
         0xe4a159, 0x76ae68, 0x875fea, 0xb1b9ce, 0x818898,
       ][id - 22];
-  for (let j = id >= 22 ? -2 : 0; j < (id >= 22 ? 17 : 15); j++)
-    for (let k = 0; k < 8; k++) {
-      let x = j * 2 - 14,
-        z = k * 2 - 7,
+  for (let j = 0; j <= cols; j++)
+    for (let k = 0; k <= rows; k++) {
+      let x = j * 2 - cols,
+        z = k * 2 - rows,
         water = arena.river && x === 0;
       let y = stage === "deploy" || stage === "home" ? 0 : elevation(id, x, z);
       p(
@@ -512,8 +527,8 @@ export function ground(id, stage, team = 0, game = 0, wreck = [], broken = []) {
     // tufts and pebbles scattered across the field
     if (id < 15 || ![16, 21].includes(id))
       for (let j = 0; j < 70; j++) {
-        let x = ((j * 9.73) % 28) - 14,
-          z = ((j * 5.17) % 15) - 7.5;
+        let x = ((j * 9.73) % (2 * cols)) - cols,
+          z = ((j * 5.17) % (2 * rows + 1)) - rows - 0.5;
         if (
           [...(arena.zones || []), ...arena.blocks].some(
             (o) => (x - o.x) ** 2 + (z - o.z) ** 2 < (o.r + 0.3) ** 2,
@@ -567,14 +582,14 @@ export function ground(id, stage, team = 0, game = 0, wreck = [], broken = []) {
       for (let i of [-1, 1]) {
         // goal posts at each end of the oval
         for (let v of [-1.2, 1.2])
-          p(white, i * 14.4, 1.6, v, 0.07, 3.2, 0.07, 4);
-        p(white, i * 14.4, 1.2, 0, 0.07, 2.4, 0.07, 4, Math.PI / 2);
+          p(white, i * (cols + 0.4), 1.6, v, 0.07, 3.2, 0.07, 4);
+        p(white, i * (cols + 0.4), 1.2, 0, 0.07, 2.4, 0.07, 4, Math.PI / 2);
       }
   }
   for (let i of [-1, 1]) {
-    for (let j = 0; j < 14; j++) {
-      let x = 2 * j - 13,
-        z = i * 8.4;
+    for (let j = 0; j < cols; j++) {
+      let x = 2 * j - cols + 1,
+        z = i * (rows + 1.4);
       if (i === -1 && [1, 9, 10, 11, 13].includes(id))
         house(x, z, 1.2 + (j % 3) * 0.54, j % 2 ? red : blue);
       else if (id === 21) {
@@ -610,42 +625,34 @@ export function ground(id, stage, team = 0, game = 0, wreck = [], broken = []) {
           j,
         );
     }
-    for (let z of [-6, 0, 6]) {
-      p(ink, i * (edge(id) + 1), 1.3, z, 0.1, 3, 0.11);
-      p(
-        i < 0 ? blue : red,
-        i * (edge(id) + 1) + 0.62,
-        2.39,
-        z,
-        1.2,
-        0.78,
-        0.08,
-      );
-      p(gold, i * (edge(id) + 1), 2.9, z, 0.14, 0.14, 0.14, 1);
+    for (let z of [1 - rows, 0, rows - 1]) {
+      p(ink, i * (cols + 1), 1.3, z, 0.1, 3, 0.11);
+      p(i < 0 ? blue : red, i * (cols + 1) + 0.62, 2.39, z, 1.2, 0.78, 0.08);
+      p(gold, i * (cols + 1), 2.9, z, 0.14, 0.14, 0.14, 1);
     }
   }
   if (id >= 22) {
     for (let x of [-11, -5, 5, 11]) {
       if ([23, 24, 25, 27, 30, 32, 33].includes(id)) {
         let h = id === 25 ? 6 : id === 30 ? 4 : 3;
-        p(id === 30 ? 0x94969c : 0xd9bca7, x, h / 2, -10, 5, h, 3);
-        p(0x503855, x, h, -10, 5.3, 0.3, 3.2);
+        p(id === 30 ? 0x94969c : 0xd9bca7, x, h / 2, -10 - extra, 5, h, 3);
+        p(0x503855, x, h, -10 - extra, 5.3, 0.3, 3.2);
         for (let j = -2; j <= 2; j++)
           for (let y = 0.7; y < h; y += 1.3)
-            p(0x6ccee2, x + j * 0.89, y, -8.47, 0.63, 0.89, 0.09);
+            p(0x6ccee2, x + j * 0.89, y, -8.47 - extra, 0.63, 0.89, 0.09);
         if (id === 30)
           for (let i = -2; i <= 2; i++)
-            p(0x868997, x + i, h + 0.4, -9, 0.61, 0.65, 0.66);
+            p(0x868997, x + i, h + 0.4, -9 - extra, 0.61, 0.65, 0.66);
       } else if (id === 22) {
-        p(gold, x, 1, -8, 1.45, 0.16, 4, 0, 0, 0, 0.46);
-        p(red, x, 1.14, -9, 0.21, 2.28, 0.22);
-      } else if (id === 26) tree(x, -9, 1.6, 20);
+        p(gold, x, 1, -8 - extra, 1.45, 0.16, 4, 0, 0, 0, 0.46);
+        p(red, x, 1.14, -9 - extra, 0.21, 2.28, 0.22);
+      } else if (id === 26) tree(x, -9 - extra, 1.6, 20);
     }
   }
   if (stage === "deploy") {
     for (let i of [-1, 1])
-      for (let z = -7; z <= 7; z++)
-        for (let x = 4; x <= edge(id); x++) {
+      for (let z = -rows; z <= rows; z++)
+        for (let x = 4; x <= cols; x++) {
           let y = 0;
           p(
             i < 0 ? 0x397ea4 : 0xb85563,
@@ -658,7 +665,7 @@ export function ground(id, stage, team = 0, game = 0, wreck = [], broken = []) {
           );
           p(i < 0 ? 0x66b5dd : 0xdf898a, i * x, y + 0.07, z, 0.89, 0.025, 0.89);
         }
-    for (let z = -7; z <= 7; z++) p(white, 0, 0.18, z, 0.08, 0.08, 0.55);
+    for (let z = -rows; z <= rows; z++) p(white, 0, 0.18, z, 0.08, 0.08, 0.55);
   }
   land.flush();
 }
@@ -1731,8 +1738,8 @@ function fit() {
       (active === "home"
         ? Math.max(10, (7 * w) / h)
         : Math.max(
-            edge(theme) * 2 + 5,
-            ((active === "deploy" ? 17 : 19) * w) / h,
+            cols * 2 + 5,
+            ((active === "deploy" ? rows * 2 + 3 : rows * 2 + 5) * w) / h,
           )) / zoom,
     half = (width * h) / w / 2;
   camera.left = -width / 2;
@@ -2290,7 +2297,7 @@ function extras13(f, t) {
   let p = folk.put,
     j = theme - 22;
   if (mode === 5 || mode === 13) {
-    let r = mode === 5 ? 3 : Math.max(1, 17 - t * 0.04);
+    let r = mode === 5 ? 3 : ring(ringStart(theme, large), t);
     for (let i = 0; i < 72; i++) {
       let x = r * Math.cos((i * Math.PI) / 36),
         z = r * Math.sin((i * Math.PI) / 36);
@@ -2322,16 +2329,16 @@ function extras13(f, t) {
         });
   if (quality === 1)
     for (let i = 0; i < 26; i++) {
-      let x = i - 13,
+      let x = ((i - 13) * cols) / 14,
         y = 0.62 + Math.abs(Math.sin(t * 0.36 + i)) * 0.27;
-      p(i < 13 ? blue : red, x, y, -8, 0.38, 0.56, 0.36, 8);
-      p(cream, x, y + 0.42, -8, 0.24, 0.26, 0.24, 2);
+      p(i < 13 ? blue : red, x, y, -depth(large) - 1, 0.38, 0.56, 0.36, 8);
+      p(cream, x, y + 0.42, -depth(large) - 1, 0.24, 0.26, 0.24, 2);
       for (let d of [-1, 1])
         p(
           gold,
           x + d * 0.26,
           y + 0.32,
-          -8,
+          -depth(large) - 1,
           0.1,
           0.45,
           0.1,
@@ -2412,8 +2419,17 @@ function extras13(f, t) {
       );
   }
   if (j === 4)
-    for (let i = -15; i < 16; i++)
-      p(0x50ccee, i, 0.39, 8 - (t % 80) * 0.28, 1.1, 0.8, 1.2, 8);
+    for (let i = -cols; i <= cols; i++)
+      p(
+        0x50ccee,
+        i,
+        0.39,
+        depth(large) + 1 - (t % 80) * (large ? 0.49 : 0.28),
+        1.1,
+        0.8,
+        1.2,
+        8,
+      );
   if (j === 5)
     for (let x of [-3, 3]) {
       p(cream, x, 1, -4, 1.2, 2, 1.2, 4);
@@ -2435,7 +2451,7 @@ function extras13(f, t) {
       );
   if (j === 7 || j === 11)
     for (let i = 0; i < (j === 7 ? 5 : 1); i++) {
-      let z = (t % 80) * 0.2 - 8,
+      let z = crossing(t, large),
         x = (i - 2) * 0.8;
       if (j === 7)
         actor({ ...units[10], id: i }, x, 0.08, z, {
@@ -2465,14 +2481,32 @@ function extras13(f, t) {
       );
   if (j === 9)
     for (let i of [-1, 1]) {
-      p(0x292943, i * 4, 0.07, i * 2, 1.55, 0.09, 1.55, 4);
-      p(0x23deda, i * 4, 0.17, i * 2, 1.19, 0.1, 1.19, 4);
+      p(
+        0x292943,
+        i * (large ? 6.6 : 4),
+        0.07,
+        i * (large ? 3.3 : 2),
+        1.55,
+        0.09,
+        1.55,
+        4,
+      );
+      p(
+        0x23deda,
+        i * (large ? 6.6 : 4),
+        0.17,
+        i * (large ? 3.3 : 2),
+        1.19,
+        0.1,
+        1.19,
+        4,
+      );
     }
   if (j === 10)
-    for (let i = 0; i < 26; i++)
+    for (let i = 0; i < 2 * cols; i++)
       p(
         i % 2 ? ink : 0x666b84,
-        ((i + t * 0.15) % 26) - 13,
+        ((i + t * 0.15) % (cols * 2)) - cols,
         0.05,
         0,
         0.97,
@@ -2490,7 +2524,7 @@ function scenery(f, t, opts, rows) {
     key = 100 * wreck.length + broken.length;
   if (key !== damageKey) {
     let save = [pan, tilt, zoom, focus];
-    ground(theme, "play", side, mode, wreck, broken);
+    ground(theme, "play", side, mode, large, wreck, broken);
     [pan, tilt, zoom, focus] = save;
     damageKey = key;
   }
@@ -2526,7 +2560,7 @@ function scenery(f, t, opts, rows) {
     for (let j = 0; j < 9; j++) {
       p(
         colors[+(k > 0)],
-        k * (edge(theme) + 1 + j * 0.19),
+        k * (cols + 1 + j * 0.19),
         2.35,
         Math.sin(wave - j * 0.55) * 0.22,
         0.21,
@@ -2536,7 +2570,7 @@ function scenery(f, t, opts, rows) {
       if (j === 4)
         p(
           gold,
-          k * (edge(theme) + 1 + j * 0.19),
+          k * (cols + 1 + j * 0.19),
           2.35,
           Math.sin(wave - j * 0.55) * 0.22 + 0.05,
           0.34,
@@ -2548,8 +2582,8 @@ function scenery(f, t, opts, rows) {
     }
   if (quality === 1) {
     for (let j = 0; j < 46; j++) {
-      let x = ((j * 7.87) % 29) - 14.5,
-        z = j % 2 ? 7.66 : -7.66;
+      let x = ((j * 7.87) % (2 * cols + 1)) - cols - 0.5,
+        z = (j % 2 ? 1 : -1) * (depth(large) + 0.66);
       p(
         0x749447,
         x,
@@ -2566,7 +2600,7 @@ function scenery(f, t, opts, rows) {
           0xb0f5fa,
           Math.sin(j * 42) * 0.96,
           -0.22,
-          ((j * 0.97 + t * 0.06) % 16) - 8,
+          ((j * 0.97 + t * 0.06) % (2 * depth(large) + 2)) - depth(large) - 1,
           0.16,
           0.025,
           0.055,
@@ -2658,12 +2692,12 @@ function scenery(f, t, opts, rows) {
         p(gold, cx + 0.18, cy + 0.04, cz, 0.07, 0.05, 0.05, 1);
       }
     if (e.kind === 4)
-      for (let j = -14; j <= 14; j++)
+      for (let j = -cols; j <= cols; j++)
         p(
           0x53caef,
           j,
           0.38 + 0.27 * Math.sin(wave + j),
-          age * 0.74 - 8,
+          age * (large ? 1.29 : 0.74) - depth(large) - 1,
           1.12,
           1.1,
           1.43,
@@ -2756,7 +2790,7 @@ export function draw(t, army, film, frame, opts = {}) {
           mode === 6
             ? { ...units[2], leader: true }
             : { r: 13, f: 15, size: 1.5, id: 0 },
-          (team ? 1 : -1) * edge(theme),
+          (team ? 1 : -1) * cols,
           0,
           900 + team,
         ]);
@@ -2766,7 +2800,7 @@ export function draw(t, army, film, frame, opts = {}) {
       let [[x, z], [X, Z]] = opts.box;
       for (let a = Math.min(x, X); a <= Math.max(x, X); a++)
         for (let b = Math.min(z, Z); b <= Math.max(z, Z); b++)
-          if (Math.abs(a) <= edge(theme) && Math.abs(b) < 8)
+          if (Math.abs(a) <= cols && Math.abs(b) <= rows)
             folk.put(gold, a, 0.14, b, 0.93, 0.04, 0.93);
     }
     if (opts.hover) {
@@ -3013,7 +3047,7 @@ export function draw(t, army, film, frame, opts = {}) {
       let a = rows[opts.follow] || rows[0],
         want = (a[6] ?? 0) + Math.PI;
       focus = [a[0], a[1]];
-      zoom = opts.camera === "POV" ? 4.2 : 2.6;
+      zoom = (large ? 1.64 : 1) * (opts.camera === "POV" ? 4.2 : 2.6);
       tilt = opts.camera === "POV" ? 0.22 : 0.62;
       follow = follow === null ? want : follow + turn(follow, want) * 0.06;
       pan = follow;
@@ -3043,15 +3077,15 @@ export function pick(e) {
 }
 export function orbit(dx, dy, shift = false) {
   if (shift) {
-    focus[0] = Math.max(-14, Math.min(14, focus[0] - dx * 0.03));
-    focus[1] = Math.max(-7, Math.min(7, focus[1] - dy * 0.03));
+    focus[0] = Math.max(-cols, Math.min(cols, focus[0] - dx * 0.03));
+    focus[1] = Math.max(-rows, Math.min(rows, focus[1] - dy * 0.03));
   } else {
     pan += dx * 0.009;
     tilt = Math.min(1.52, Math.max(0.16, tilt + dy * 0.007));
   }
 }
 export function magnify(f) {
-  zoom = Math.min(5, Math.max(0.65, zoom * f));
+  zoom = Math.min(large ? 8 : 5, Math.max(0.65, zoom * f));
 }
 export function reset() {
   zoom = 1;

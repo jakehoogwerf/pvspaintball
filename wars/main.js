@@ -1,4 +1,4 @@
-import { edge } from "./engine.js";
+import { edge, depth } from "./engine.js";
 import { permitted, decide, guides, terrainTips } from "./engine.js";
 import { direct } from "./reel.js";
 import { rules } from "./engine.js";
@@ -547,7 +547,7 @@ async function createRoom(solo) {
   }
   busy = true;
   try {
-    accept(await db("host", { settings }));
+    accept(await db("host", { settings: { ...settings, large: true } }));
   } finally {
     busy = false;
   }
@@ -585,7 +585,7 @@ function accept(r) {
   spacing = 1;
   rotation = 0;
   go("deploy");
-  ground(r.state.map, "deploy", r.side, r.state.mode);
+  ground(r.state.map, "deploy", r.side, r.state.mode, r.state.large);
   if (r.state.mode === 16) {
     selected = r.state.picks[team][0];
     fac = units[selected].f;
@@ -660,7 +660,13 @@ async function copyRoom() {
 }
 function waitScreen() {
   go("wait");
-  ground(room.state.map, "deploy", room.side, room.state.mode);
+  ground(
+    room.state.map,
+    "deploy",
+    room.side,
+    room.state.mode,
+    room.state.large,
+  );
   army = room.armies[room.side];
   ui.innerHTML =
     "<header>" +
@@ -928,12 +934,12 @@ function add(a, n, x, z, o, i) {
     (room.state.mode === 14 && a.list.length && a.list[0][0] !== n) ||
     a.list.length >= (room.state.edition === 13 ? 96 : 80) ||
     x < 4 ||
-    x > edge(room.state.map) ||
-    Math.abs(z) > 7 ||
+    x > edge(room.state.map, room.state.large) ||
+    Math.abs(z) > depth(room.state.large) ||
     ((room.state.mode === 2 ||
       room.state.mode === 6 ||
       (room.state.mode === 12 && !i)) &&
-      x === edge(room.state.map) &&
+      x === edge(room.state.map, room.state.large) &&
       !z) ||
     a.list.some((v) => v[1] === x && v[2] === z)
   )
@@ -945,7 +951,12 @@ function add(a, n, x, z, o, i) {
 function place(x, z, remove) {
   let side = team;
   x *= side ? 1 : -1;
-  if (x < 4 || x > edge(room.state.map) || Math.abs(z) > 7) return;
+  if (
+    x < 4 ||
+    x > edge(room.state.map, room.state.large) ||
+    Math.abs(z) > depth(room.state.large)
+  )
+    return;
   if (remove || erasing) {
     army.list = army.list.filter((v) => v[1] !== x || v[2] !== z);
     updateArmy();
@@ -992,8 +1003,12 @@ function fill(a, i) {
     add(
       a,
       n,
-      5 + (j % 5) + Math.floor(j / 75) * 5,
-      ((j * 7 + Math.floor(j / 15)) % 15) - 7,
+      room.state.large
+        ? 6 + (j % 9) + 9 * Math.floor(j / 135)
+        : 5 + (j % 5) + Math.floor(j / 75) * 5,
+      room.state.large
+        ? ((j * 11 + Math.floor(j / 27)) % 27) - 13
+        : ((j * 7 + Math.floor(j / 15)) % 15) - 7,
       j % 3 ? 0 : 4,
       i,
     );
@@ -1357,7 +1372,7 @@ function replay() {
   room.result = film.result;
   room.next = advance(room.state, room.armies, film.result.winner, film.result);
   record();
-  ground(room.state.map, "play", room.side, room.state.mode);
+  ground(room.state.map, "play", room.side, room.state.mode, room.state.large);
   frame = 0;
   playing = true;
   last = performance.now();
@@ -1639,8 +1654,8 @@ canvas.onpointermove = (e) => {
     }
     hover =
       pos[0] * (team ? 1 : -1) >= 4 &&
-      Math.abs(pos[0]) <= edge(room.state.map) &&
-      Math.abs(pos[1]) <= 7
+      Math.abs(pos[0]) <= edge(room.state.map, room.state.large) &&
+      Math.abs(pos[1]) <= depth(room.state.large)
         ? pos
         : null;
     dirty = true;
@@ -2141,9 +2156,11 @@ function editSquad(op) {
     op === 1 &&
     rotated.some(
       ([x, z]) =>
-        x > edge(room.state.map) ||
-        z > 7 ||
-        (room.state.mode === 2 && x === edge(room.state.map) && !z) ||
+        x > edge(room.state.map, room.state.large) ||
+        z > depth(room.state.large) ||
+        (room.state.mode === 2 &&
+          x === edge(room.state.map, room.state.large) &&
+          !z) ||
         army.list.some((v) => !subset.includes(v) && v[1] === x && v[2] === z),
     )
   )
