@@ -71,18 +71,28 @@ export function start(l, mode, id) {
       slow: 0,
       score: 0,
       tags: 0,
+      shots: 0,
+      hits: 0,
+      damage: 0,
+      slide: 0,
+      rest: 0,
       fire: 0,
       step: 0,
     });
-    for (let [n, k] of Object.entries(l[i].base)) {
+    for (let [n, raw] of Object.entries(l[i].base)) {
+      let k = raw % 20,
+        rot = Math.floor(raw / 20) % 4,
+        up = raw >= 80;
       if (k >= 11 || n < 0 || n >= 36) continue;
       g.b.push({
         i,
         k,
+        rot,
+        up,
         x: ((n % 9) - 4) * 3 * side(i),
         z: (9 + Math.floor(n / 9) * 2.25) * side(i),
         h: [3, 1.1, 3.6, 1.6, 0.12, 0.2, 0.12, 3, 0.18, 1.7, 2][k],
-        hp: k === 0 ? 12 : 6,
+        hp: (k === 0 ? 12 : 6) * (up ? 2 : 1),
         cd: 0,
       });
     }
@@ -95,19 +105,22 @@ export function start(l, mode, id) {
 }
 const solid = (b) => b.hp > 0 && [0, 1, 2, 3, 9, 10, 12].includes(b.k);
 const clamp = (v, m) => Math.max(-m, Math.min(m, v));
-function mark(g, i, x, y, z) {
-  g.paint.push([i, x, y, z]);
+function mark(g, i, x, y, z, axis = 0, block = -1) {
+  g.paint.push([i, x, y, z, axis, block]);
   if (g.paint.length > 100) g.paint.shift();
 }
 function hit(g, i, damage) {
   let p = g.p[1 - i],
     q = g.p[i];
   if (p.shield > 0) return;
+  q.lastDamage = Math.round(damage * (g.l[1 - i].k === 4 ? 0.85 : 1));
+  q.damage += q.lastDamage;
   p.hp -= damage * (g.l[1 - i].k === 4 ? 0.85 : 1);
   p.hurt = 0.22;
   q.confirm = 0.16;
   if (p.hp <= 0) {
     q.tags++;
+    g.tag = { i, x: p.x, y: p.y, z: p.z, t: g.t, a: p.a };
     if (g.mode === 0 || g.mode === 3) q.score++;
     Object.assign(p, spawn(1 - i), {
       hp: classes[g.l[1 - i].k][1],
@@ -118,6 +131,7 @@ function hit(g, i, damage) {
   }
 }
 function shoot(g, i, p, q, k) {
+  p.shots++;
   let dx = Math.sin(p.a),
     dz = -Math.cos(p.a),
     dy = Math.tan(p.pitch);
@@ -125,30 +139,39 @@ function shoot(g, i, p, q, k) {
   for (let d = 0.25; d < 55; d += 0.16) {
     let x = p.x + dx * d,
       z = p.z + dz * d,
-      y = p.y + 1.54 + dy * d;
+      y = p.y + eye(p) + dy * d;
     if (y <= 0 || Math.abs(x) > 14.9 || Math.abs(z) > 19.9) {
-      mark(g, i, x, Math.max(0.08, y), z);
+      if (y <= 0) mark(g, i, x, 0.081, z);
+      else if (Math.abs(x) > 14.9) mark(g, i, Math.sign(x) * 14.96, y, z, 1);
+      else mark(g, i, x, y, Math.sign(z) * 19.94, 2);
       break;
     }
     let b = g.b.find(
       (b) =>
         solid(b) &&
-        Math.abs(x - b.x) < 1.15 &&
-        Math.abs(z - b.z) < 1 &&
+        Math.abs(x - b.x) < (b.rot % 2 ? 1 : 1.15) &&
+        Math.abs(z - b.z) < (b.rot % 2 ? 1.15 : 1) &&
         y < b.h,
     );
     if (b) {
       if (b.k === 12) {
         if (b.i !== i) p.score++;
       } else b.hp -= p.buff > 0 ? 2 : 1;
-      mark(g, i, x - dx * 0.16, y, z - dz * 0.16);
+      let w = b.rot % 2 ? 1.06 : 1.19,
+        l = b.rot % 2 ? 1.19 : 1.06,
+        n = g.b.indexOf(b);
+      if (y > b.h - 0.15 && dy < -0.2) mark(g, i, x, b.h + 0.06, z, 0, n);
+      else if (w - Math.abs(x - b.x) < l - Math.abs(z - b.z))
+        mark(g, i, b.x + Math.sign(x - b.x) * w, y, z, 1, n);
+      else mark(g, i, x, y, b.z + Math.sign(z - b.z) * l, 2, n);
       break;
     }
     if (
       Math.hypot(q.x - x, q.z - z) < 0.55 + wide &&
       y > q.y - wide &&
-      y < q.y + 2.2 + wide
+      y < q.y + eye(q) + 0.66 + wide
     ) {
+      if (!q.shield) p.hits++;
       hit(g, i, p.buff > 0 ? 37 : 25);
       mark(g, i, x, 0.09, z);
       break;
@@ -193,16 +216,29 @@ export function tick(g, inputs, dt) {
       if (k === 4 && dist(p, q) < 12) hit(g, i, 48);
       if (k === 7)
         for (let b of g.b)
-          if (b.i === i && b.k !== 12) b.hp = b.k === 0 ? 12 : 6;
+          if (b.i === i && b.k !== 12)
+            b.hp = (b.k === 0 ? 12 : 6) * (b.up ? 2 : 1);
     }
     if (u.r && !p.ult) {
       p.ult = 50;
       p.shield = 5;
       p.buff = 8;
     }
-    let speed = stats[2] * dt * (p.slow ? 0.42 : k === 0 && p.skill ? 2 : 1);
+    p.slide = Math.max(0, p.slide - dt);
+    p.rest = Math.max(0, p.rest - dt);
+    if (u.run && u.low && !p.rest && p.y === 0) {
+      p.slide = 0.48;
+      p.rest = 2;
+    }
+    p.low = !!(p.slide || u.low);
+    p.walk = !!(u.x || u.z);
+    let speed =
+      (p.slide ? 1.95 : p.low ? 0.54 : u.run ? 1.36 : 1) *
+      stats[2] *
+      dt *
+      (p.slow ? 0.42 : k === 0 && p.skill ? 2 : 1);
     let x = u.x || 0,
-      z = u.z || 0,
+      z = p.slide ? 1 : u.z || 0,
       scale = speed / Math.max(1, Math.hypot(x, z));
     let move = (f, d, m) => {
       let old = p[f];
@@ -211,9 +247,9 @@ export function tick(g, inputs, dt) {
         g.b.some(
           (b) =>
             solid(b) &&
-            p.y < b.h - 0.01 &&
-            Math.abs(p.x - b.x) < 1.51 &&
-            Math.abs(p.z - b.z) < 1.34,
+            p.y < b.h - (b.stair ? 0.5 : 0.01) &&
+            Math.abs(p.x - b.x) < (b.rot % 2 ? 1.34 : 1.51) &&
+            Math.abs(p.z - b.z) < (b.rot % 2 ? 1.51 : 1.34),
         )
       )
         p[f] = old;
@@ -226,9 +262,9 @@ export function tick(g, inputs, dt) {
       let d = dist(p, b);
       if (
         solid(b) &&
-        Math.abs(p.x - b.x) < 1.51 &&
-        Math.abs(p.z - b.z) < 1.34 &&
-        p.y >= b.h - 0.01
+        Math.abs(p.x - b.x) < (b.rot % 2 ? 1.34 : 1.51) &&
+        Math.abs(p.z - b.z) < (b.rot % 2 ? 1.51 : 1.34) &&
+        p.y >= b.h - (b.stair ? 0.5 : 0.01)
       )
         floor = Math.max(floor, b.h);
       if (
@@ -245,18 +281,23 @@ export function tick(g, inputs, dt) {
         !(k === 6 && p.skill)
       ) {
         hit(g, 1 - i, 12);
-        b.cd = 1;
+        b.cd = b.up ? 0.65 : 1;
       }
       if (d > 1.95) continue;
+      if (u.jump && solid(b) && b.h <= 2.6 && p.y === 0) p.v = 9.7;
       if (b.k === 2 && u.jump && p.y < 0.1) p.v = 12;
       if (k === 7 && b.i === i && b.hp > 0 && b.k !== 12)
-        b.hp = Math.min(b.k === 0 ? 12 : 6, b.hp + dt * 0.55);
+        b.hp = Math.min(
+          (b.k === 0 ? 12 : 6) * (b.up ? 2 : 1),
+          b.hp + dt * 0.55,
+        );
       if (k !== 3 && b.k === 4 && b.i !== i && b.cd <= 0) {
-        p.slow = 3;
+        p.slow = b.up ? 5 : 3;
         b.cd = 7;
         hit(g, 1 - i, 18);
       }
-      if (b.k === 5 && b.i === i) p.hp = Math.min(stats[1], p.hp + dt * 19);
+      if (b.k === 5 && b.i === i)
+        p.hp = Math.min(stats[1], p.hp + dt * (b.up ? 32 : 19));
       if (b.k === 6 && b.i === i && !p.step && d < 1.35) {
         let exit = g.b.find((a) => a !== b && a.i === i && a.k === 6);
         p.x = exit?.x ?? b.x;
@@ -265,7 +306,7 @@ export function tick(g, inputs, dt) {
       }
       if (b.k === 8 && p.y < 0.3 && d < 1.35) p.v = 13;
       if (b.k === 9 && b.i === i && b.cd <= 0) {
-        p.buff = 8;
+        p.buff = b.up ? 14 : 8;
         b.cd = 18;
       }
     }
@@ -297,3 +338,67 @@ export const passive = [
   "Quick escape after tag",
   "Repair nearby cover",
 ];
+
+export const eye = (p) => (p.low ? 0.84 : 1.54);
+export const arenas = [
+  "Courtyard",
+  "Gymnasium",
+  "Classroom",
+  "Construction",
+  "Forest camp",
+  "Shopping centre",
+  "Rooftop",
+  "Paint park",
+];
+export function layout(g) {
+  if (g.laid) return;
+  g.laid = true;
+  for (let sign of [-1, 1]) {
+    let put = (x, z, h, stair = false) =>
+      g.b.push({
+        x: x * sign,
+        z: z * sign,
+        h,
+        i: 2,
+        k: 10,
+        hp: stair ? 99999 : 10,
+        cd: 0,
+        stair,
+      });
+    for (let [x, z, h] of [
+      [],
+      [[8, 6, 1.1]],
+      [
+        [3, 2, 0.95],
+        [-4, 6, 0.95],
+        [9, -1, 2.4],
+      ],
+      [
+        [6, 1, 3],
+        [9, 5, 2.5],
+      ],
+      [
+        [4, 1, 1.6],
+        [-7, 1, 3.5],
+        [8, 6, 2],
+      ],
+      [
+        [4, 6, 2.7],
+        [-6, 1, 1.2],
+      ],
+      [
+        [6, 0, 2.2],
+        [3, 6, 1.4],
+      ],
+      [
+        [4, 0, 1.4],
+        [8, 6, 2.8],
+        [-4, 5, 1.5],
+      ],
+    ][g.map] || [])
+      put(x, z, h);
+    if ([1, 3, 4, 5, 6].includes(g.map))
+      for (let n = 0; n < 7; n++)
+        put(13, 6 - n * 2, Math.min(5, n + 1) * 0.46, true);
+  }
+}

@@ -1,3 +1,4 @@
+import { layout, arenas, eye } from "./sim.js";
 import { createClient } from "@supabase/supabase-js";
 import { key } from "./key";
 import {
@@ -73,7 +74,7 @@ let me,
   pitch = 0,
   keys = {},
   mouse = false,
-  pad = true,
+  pad = false,
   events = {},
   saved,
   round = 0;
@@ -108,6 +109,10 @@ function show(t) {
 }
 const back = () => button("← Lobby", "home()");
 function home() {
+  preview = false;
+  trial = false;
+  hero.rotation.y = -0.62;
+  setHero(k, hat, cfg.tint || blue);
   if (ch) db.removeChannel(ch);
   ch = null;
   last = 0;
@@ -121,6 +126,7 @@ function home() {
   hud.hidden = true;
   document.exitPointerLock?.();
   arena(false);
+  decorate(0);
   lobby();
   show(
     "<header><b class=badge>✦ &nbsp; WESTSIDE HIGH &nbsp; / &nbsp; PD CUP</b><div class=row>" +
@@ -143,6 +149,8 @@ function home() {
           me.best
         : "Guest • Practice available") +
       "</b>" +
+      button("Loadout", "locker()") +
+      button("Settings", "prefs()") +
       button("Field guide", "guide()") +
       (me && local.pdRoom
         ? button(
@@ -168,7 +176,8 @@ function account() {
   panel(
     "Staff ID",
     me
-      ? "<p>Signed in as " +
+      ? career() +
+          "<p>Signed in as " +
           esc(me.name) +
           ". Keep this recovery key private. It grants full access to your game account.</p><code>" +
           esc(local.pdToken) +
@@ -217,7 +226,7 @@ async function board() {
 function guide() {
   panel(
     "Field guide",
-    "<p>Host a duel and share your code privately. Build on your half, then lock in. The top row faces midfield. Each completed duel increases your budget up to 20 pieces. Damage resets between matches.</p><p>WASD moves. Click the field for mouse look, or drag to look. Arrows aim, F or click fires, Space jumps. E activates your class. R gives 5s protection and 8s boosted paint. Gold pickups heal and boost. 1–4 send taunts. Both press P to pause and again to resume.</p><p>Trackpad assist starts on. Press T to toggle vertical aim assist. Esc releases the cursor. B returns to the lobby during a pause or disconnection.</p><p>" +
+    "<p>Shift sprints. C crouches. Shift + C slides. Jump near cover to mantle. Drag over the base grid to paint a layout. Right-click to remove. Rotate your view with the dial and zoom with the wheel.</p><p>Host a duel and share your code privately. Build on your half, then lock in. The top row faces midfield. Each completed duel increases your budget up to 60 credits. Damage resets between matches.</p><p>WASD moves. Click the field for mouse look, or drag to look. Arrows aim, F or click fires, Space jumps. E activates your class. R gives 5s protection and 8s boosted paint. Gold pickups heal and boost. 1–4 send taunts. Both press P to pause and again to resume.</p><p>Aiming is fully manual. Press T to toggle precision aiming. Esc releases the cursor. B returns to the lobby during a pause or disconnection.</p><p>" +
       tools
         .slice(0, -1)
         .map((t, i) => "<b>" + t + "</b> " + tips[i])
@@ -294,28 +303,20 @@ function build() {
   mouse = false;
   document.exitPointerLock?.();
   arena(false);
+  decorate(0);
   lobby();
-  let budget = Math.min(20, 12 + (me?.games || 0));
+  let budget = credits();
   panel(
     solo ? "Practice" : "Room <em>" + room.code + "</em>",
     '<div class=row style="gap:30px"><article><small>01 / Your secret base &nbsp; · &nbsp; ' +
-      Object.keys(base).length +
+      cost(base) +
       " / " +
       budget +
-      "</small><div class=grid>" +
-      Array.from({ length: 36 }, (_, n) =>
-        button(
-          icons[base[n]] || "·",
-          "place(" + n + ")",
-          n in base ? "on" : "",
-          ready,
-        ),
-      ).join("") +
-      '</div><div class="row tools">' +
+      ' credits</small><div id=plan></div><div class="row tools" id=edit></div><div class="row tools">' +
       tools
         .map((t, i) =>
           button(
-            icons[i] + " " + t,
+            icons[i] + " " + t + (i === 11 ? "" : " " + prices[i]),
             "choose(" + i + ")",
             i === tool ? "on" : "",
           ),
@@ -375,9 +376,19 @@ function build() {
         .join("") +
       "</select> <select " +
       (idx || ready ? "disabled" : "") +
-      ' onchange="setMap(+this.value)"><option value=0>Courtyard</option><option value=1 ' +
-      (map ? "selected" : "") +
-      ">Gym</option></select></p><p>" +
+      ' onchange="setMap(+this.value)">' +
+      arenas
+        .map(
+          (a, i) =>
+            "<option value=" +
+            i +
+            (i === map ? " selected" : "") +
+            ">" +
+            a +
+            "</option>",
+        )
+        .join("") +
+      " </select></p><p>" +
       rules[mode] +
       "</p><p id=status></p>" +
       button(
@@ -388,6 +399,7 @@ function build() {
       ) +
       "</article></div><small>WASD move · Arrows aim · F fire · Space jump · E skill · R ultimate · P pause · 1–4 taunts</small>",
   );
+  editor();
   statusLine();
 }
 function locked(i) {
@@ -403,23 +415,34 @@ function statusLine() {
           ? "Waiting for your rival…"
           : peer.name + (peer.ready ? " • Locked in" : " • Planning");
 }
-function place(n) {
+function credits() {
+  return Math.max(
+    Math.min(20, 12 + (me?.games || 0)) * 3,
+    me ? cost(me.base) : 0,
+  );
+}
+function place(n, del = false) {
   if (ready) return;
-  if (tool === 11 || base[n] === tool) delete base[n];
-  else if (
-    n in base ||
-    Object.keys(base).length < Math.min(20, 12 + (me?.games || 0))
-  )
-    base[n] = tool;
-  else return note("Budget full • erase a piece");
+  let candidate = { ...base };
+  if (del || tool === 11) delete candidate[n];
+  else candidate[n] = tool + rotation * 20 + (upgrade ? 80 : 0);
+  if (cost(candidate) > credits() && cost(candidate) > cost(base))
+    return note("Insufficient credits");
+  base = candidate;
   if (!me) local.pdBase = JSON.stringify(base);
-  build();
 }
 function loadout() {
-  return { base: { ...base }, name: me?.name || "You", k, hat };
+  return {
+    base: { ...base },
+    name: me?.name || "You",
+    k,
+    hat,
+    color: cfg.tint || [blue, pink][idx],
+  };
 }
 async function lock() {
   if (locked(k)) return;
+  if (cost(base) > credits()) return note("Reduce your base cost to lock in");
   if (me) {
     await api("base", base);
     me.base = base;
@@ -486,9 +509,11 @@ Object.assign(window, {
 const alive = () =>
   solo || (linked && performance.now() - last < 2300 && last > 0);
 function checkpoint() {
-  if (!solo) local.setItem("pd:" + room.topic, JSON.stringify({ round, g }));
+  if (!solo && !trial)
+    local.setItem("pd:" + room.topic, JSON.stringify({ round, g }));
 }
 function receive(m) {
+  if (trial) return;
   last = performance.now();
   if (m.type === "hello") {
     peer = m;
@@ -527,7 +552,7 @@ function receive(m) {
   }
 }
 setInterval(() => {
-  if (phase === "build") {
+  if (phase === "build" || trial) {
     statusLine();
     if (!solo)
       send({
@@ -540,10 +565,10 @@ setInterval(() => {
         l: ready && peer.ready ? loadout() : null,
       });
   }
-  if (phase === "play" && alive()) checkpoint();
+  if (phase === "play" && alive() && !trial) checkpoint();
 }, 550);
 setInterval(() => {
-  if (solo || !g) return;
+  if (solo || trial || !g) return;
   if (!idx && (phase === "play" || (phase === "done" && alive())))
     send({ type: "state", round, g });
   if (idx && phase === "play")
@@ -551,9 +576,14 @@ setInterval(() => {
 }, 125);
 function enter(state) {
   g = state;
+  for (let p of g.p)
+    for (let key of ["damage", "shots", "hits", "rest", "slide"]) p[key] ??= 0;
   map = g.map ?? map;
   g.map = map;
-  arena(map);
+  if (g.l[0].color === g.l[1].color && g.l[0].color) g.l[1].color = pink;
+  layout(g);
+  arena([1, 2, 5].includes(map));
+  decorate(map);
   phase = "play";
   mode = g.mode;
   paused = g.pause[idx];
@@ -567,15 +597,23 @@ function enter(state) {
   ui.hidden = true;
   hud.hidden = false;
   hero.visible = false;
+  events = {};
   world.visible = hand.visible = true;
   setup();
+  begin(g);
   checkpoint();
 }
 async function finish() {
+  if (trial) {
+    trial = false;
+    build();
+    return;
+  }
   phase = "done";
   document.exitPointerLock?.();
   hud.hidden = true;
   checkpoint();
+  remember(g, idx);
   let [a, b] = g.p.map((p) => Math.floor(p.score)),
     win = a === b ? -1 : a > b ? 0 : 1;
   panel(
@@ -588,7 +626,9 @@ async function finish() {
       b +
       " &nbsp; " +
       esc(g.l[1].name) +
-      "</h3><p>" +
+      "</h3>" +
+      report(g, win) +
+      "<p>" +
       g.p[idx].tags +
       " tags · " +
       modes[mode] +
@@ -617,8 +657,10 @@ window.again = () => {
 };
 let objects, foe, clone, marks, pickups, flash, foeFlash;
 function setup() {
+  resetFX();
   world.clear();
-  let color = (i) => [blue, pink, 0xffaa36][i];
+  let color = (i) => (i === 2 ? 0xffaa36 : g.l[i].color || [blue, pink][i]);
+  equip(g.l[idx].k, color(idx));
   hand.children[1].material = box(
     new T.Group(),
     color(idx),
@@ -635,44 +677,7 @@ function setup() {
   world.add(clone);
   flash = box(world, color(idx), 0, 0, 0, 0.085, 0.085, 0.085, true);
   foeFlash = box(world, color(1 - idx), 0, 0, 0, 0.13, 0.13, 0.13, true);
-  objects = g.b.map((b) => {
-    let o = group(world),
-      c = color(b.i),
-      h = b.h;
-    o.position.set(b.x, 0, b.z);
-    box(
-      o,
-      b.k === 12 ? yellow : b.k === 5 ? 0x35e087 : b.k === 6 ? navy : c,
-      0,
-      h / 2,
-      0,
-      2.3,
-      h,
-      2,
-    );
-    box(o, navy, 0, h * 0.78, 0, 2.32, h * 0.12, 2.02);
-    if (b.k === 1 || b.k === 10)
-      for (let j of [-1, 1])
-        box(o, navy, j * 0.88, h / 2, 0, 0.13, h + 0.03, 2.04);
-    if (b.k === 0 || b.k === 7)
-      for (let j of [-1, 1])
-        box(o, 0xffffff, j * 0.85, h * 0.78, 0, 0.12, 0.18, 2.05);
-    if (b.k === 5)
-      for (let j of [-1, 1])
-        box(o, 0x35e087, j * 0.95, 0.55, 0, 0.22, 1.1, 0.22);
-    if (b.k === 3) {
-      box(o, navy, 0, h + 0.23, 0, 1, 0.5, 1.15);
-      box(o, yellow, 0, h + 0.25, b.i ? 0.68 : -0.68, 0.35, 0.35, 0.5);
-    }
-    if (b.k === 2) box(o, navy, 0, h, 0, 2.7, 0.16, 2.4);
-    if (b.k === 9 || b.k === 12)
-      box(o, yellow, 0, h + 0.25, 0, 0.45, 0.45, 0.45, true);
-    if (h < 1) {
-      box(o, 0xffffff, 0, h + 0.02, 0, 1, 0.025, 0.22);
-      if (b.k !== 4) box(o, 0xffffff, 0, h + 0.02, 0, 0.22, 0.03, 1);
-    }
-    return o;
-  });
+  objects = g.b.map((b) => structure(world, b, color(b.i), map));
   pickups = g.drops.map((b) =>
     box(world, yellow, b.x, 1, b.z, 0.55, 0.55, 0.55, true),
   );
@@ -688,16 +693,13 @@ function setup() {
   }
 }
 function input() {
-  let p = g.p[idx],
-    q = g.p[1 - idx],
-    v = pitch;
-  if (pad && !(q.skill && g.l[1 - idx].k === 6))
-    v = Math.atan2(q.y - p.y - 0.22, dist(p, q));
   let u = {
     x: +!!keys.KeyD - !!keys.KeyA,
     z: +!!keys.KeyW - !!keys.KeyS,
     a: aim,
-    pitch: v,
+    pitch,
+    low: keys.KeyC,
+    run: keys.ShiftLeft || keys.ShiftRight,
     jump: keys.Space,
     fire: mouse || keys.KeyF,
     ...events,
@@ -734,12 +736,18 @@ window.onkeydown = (e) => {
   if (e.code === "KeyP") {
     paused = !paused;
     g.pause[idx] = paused;
-    if (solo) g.pause[1] = paused;
+    if (solo || trial) g.pause[1] = paused;
+  }
+  if (trial && e.code === "KeyB") {
+    trial = false;
+    ready = false;
+    build();
+    return;
   }
   if (e.code === "KeyB" && (!alive() || paused)) return home();
   if (e.code === "KeyT") {
     pad = !pad;
-    note("Aim assist " + (pad ? "on" : "off"));
+    note("Precision " + (pad ? "on" : "off"));
   }
   if (e.code === "KeyF") events.fire = true;
   if (e.code === "KeyE") events.e = true;
@@ -761,32 +769,45 @@ canvas.onmousedown = () => {
 window.onmouseup = () => (mouse = false);
 window.onmousemove = (e) => {
   if (phase === "play" && (document.pointerLockElement || mouse)) {
-    aim += e.movementX * 0.003;
-    pitch = Math.max(-1.2, Math.min(1.2, pitch - e.movementY * 0.003));
+    aim += e.movementX * 0.003 * cfg.sens * (pad ? 0.45 : 1);
+    pitch = Math.max(
+      -1.2,
+      Math.min(1.2, pitch - e.movementY * 0.003 * cfg.sens * (pad ? 0.45 : 1)),
+    );
   }
 };
-let then = performance.now(),
-  prevHP = 0;
+let then = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
   let elapsed = Math.min(1, (now - then) / 1000),
     dt = Math.min(0.08, elapsed);
   then = now;
-  if (phase !== "play") return;
+  if (phase !== "play") {
+    idle(now);
+    return;
+  }
   let p = g.p[idx],
     q = g.p[1 - idx],
-    stopped = !alive() || g.pause.every(Boolean);
+    stopped = g.intro > 0 || (!trial && !alive()) || g.pause.every(Boolean);
+  if (!idx && alive() && g.intro > 0) g.intro = Math.max(0, g.intro - elapsed);
   if (!stopped) {
-    aim += (!!keys.ArrowRight - !!keys.ArrowLeft) * dt * 2.1;
+    aim += (!!keys.ArrowRight - !!keys.ArrowLeft) * dt * (pad ? 0.85 : 2.1);
     pitch = Math.max(
       -1.2,
-      Math.min(1.2, pitch + (!!keys.ArrowUp - !!keys.ArrowDown) * dt * 1.6),
+      Math.min(
+        1.2,
+        pitch + (!!keys.ArrowUp - !!keys.ArrowDown) * dt * (pad ? 0.7 : 1.6),
+      ),
     );
-    if (!idx) {
+    if (!idx || trial) {
       let u = input();
       while (elapsed > 0) {
         let step = Math.min(0.035, elapsed);
-        tick(g, [u, solo ? bot() : other], step);
+        tick(
+          g,
+          trial ? (idx ? [{}, u] : [u, {}]) : [u, solo ? bot() : other],
+          step,
+        );
         elapsed -= step;
       }
       if (g.t >= 180) {
@@ -795,17 +816,13 @@ function frame(now) {
       }
     }
   }
-  if (p.hp > prevHP && p.shield > 1.7 && p.z * (idx ? -1 : 1) === 18) aim = p.a;
-  prevHP = p.hp;
-  cam.position.set(p.x, p.y + 1.54, p.z);
-  cam.rotation.set(
-    pad && !(q.skill && g.l[1 - idx].k === 6)
-      ? Math.atan2(q.y - p.y - 0.22, dist(p, q))
-      : pitch,
-    -aim,
-    0,
-    "YXZ",
-  );
+  if (g.tag && g.tag.i !== idx && g.tag.t !== lastTag) {
+    aim = p.a;
+    pitch = 0;
+  }
+
+  cam.position.set(p.x, p.y + eye(p), p.z);
+  cam.rotation.set(pitch, -aim, 0, "YXZ");
   hand.position.z = p.fire * 0.21;
   for (let [a, o] of [
     [p, flash],
@@ -829,39 +846,47 @@ function frame(now) {
   if (clone.visible) clone.position.set(q.clone.x, q.clone.y, q.clone.z);
   objects.forEach((o, i) => {
     let b = g.b[i];
+    if (o.visible && b.hp <= 0) burst(b.x, b.h / 2, b.z, yellow);
     o.visible = b.hp > 0;
-    if (b.k === 3)
-      o.rotation.y =
-        Math.atan2(g.p[1 - b.i].x - b.x, g.p[1 - b.i].z - b.z) +
-        (b.i ? 0 : Math.PI);
   });
   pickups.forEach((o, i) => {
     o.visible = g.drops[i].cd <= 0;
     o.position.y = 1 + Math.sin(now * 0.004) * 0.23;
     o.rotation.y = now * 0.002;
   });
-  g.paint.forEach(([j, x, y, z], i) => {
-    let o = (marks[i] ??= box(world, blue, 0, 0, 0, 0.31, 0.31, 0.31, true));
-    o.material = foe.children[2].material;
-    if (j === idx) o.material = hand.children[1].material;
+  g.paint.forEach(([j, x, y, z, axis = 0, block = -1], i) => {
+    let o = (marks[i] ??= stain());
+    o.visible = block < 0 || g.b[block]?.hp > 0;
+    o.material = splat(g.l[j].color || [blue, pink][j]);
     o.position.set(x, y, z);
-    o.scale.y = y < 0.12 ? 0.045 : 0.31;
+    o.rotation.set(
+      axis === 0 ? -Math.PI / 2 : 0,
+      axis === 1 ? Math.PI / 2 : 0,
+      axis === 0 ? i : 0,
+    );
   });
+  breeze(now, cfg.rain && ![1, 2, 5].includes(map));
+  effects(g, idx, foe, objects, now, stopped);
   r.render(s, cam);
   let sec = Math.ceil(180 - g.t),
-    msg = !alive()
-      ? "Reconnecting • B for lobby"
-      : stopped
-        ? "Paused • P to resume · B for lobby"
-        : paused
-          ? "Pause requested"
-          : g.pause[1 - idx]
-            ? "Rival requests pause • P to accept"
-            : mode === 3
-              ? Math.floor(g.t / 10) % 2 === idx
-                ? "Your turn"
-                : "Their turn"
-              : modes[mode];
+    msg =
+      g.intro > 0
+        ? arenas[map]
+        : trial
+          ? "Base test"
+          : !alive()
+            ? "Reconnecting • B for lobby"
+            : stopped
+              ? "Paused • P to resume · B for lobby"
+              : paused
+                ? "Pause requested"
+                : g.pause[1 - idx]
+                  ? "Rival requests pause • P to accept"
+                  : mode === 3
+                    ? Math.floor(g.t / 10) % 2 === idx
+                      ? "Your turn"
+                      : "Their turn"
+                    : modes[mode];
   $("topbar").innerHTML =
     "<span class=badge>" +
     Math.floor(p.score) +
@@ -875,24 +900,594 @@ function frame(now) {
     msg +
     "</p>" +
     (q.talk ? sayings[q.say] : "");
-  $("bottom").innerHTML =
-    "<span class=badge>♥ " +
-    Math.ceil(p.hp) +
-    " &nbsp; " +
-    (p.shield ? "SHIELD " : "") +
-    (p.buff ? "BOOST " : "") +
-    " · E " +
-    classes[g.l[idx].k][3] +
-    " " +
-    (Math.ceil(p.cd) || "READY") +
-    " · R " +
-    (Math.ceil(p.ult) || "READY") +
-    " · P Pause · T Assist " +
-    (pad ? "ON" : "OFF") +
-    "</span>";
-  $("cross").textContent = p.confirm ? "✕" : "+";
+  $("cross").textContent = p.confirm ? "✕" : cfg.reticle;
+  overlay(g, idx);
   hud.className = p.hurt ? "hit" : "";
 }
+import { lighting, setHero, equip } from "./scene";
+import {
+  stain,
+  splat,
+  breeze,
+  price as prices,
+  structure,
+  decorate,
+} from "./art";
+const cfg = {
+  level: 1,
+  sens: 1,
+  tint: 0,
+  reticle: "+",
+  ...JSON.parse(local.pdConfig || "{}"),
+  audio: false,
+};
+lighting(cfg.level, cfg.sunset);
+let rotation = 0,
+  upgrade = false,
+  view = 0.04,
+  zoom = 1,
+  mini,
+  preview,
+  ac,
+  trial = false;
+const cost = (b) =>
+  Object.values(b).reduce(
+    (s, v) => s + (prices[v % 20] || 0) + (v >= 80 ? 2 : 0),
+    0,
+  );
+const storeCfg = () => (local.pdConfig = JSON.stringify(cfg));
+const slot = () => "base." + (me?.id || "guest") + "." + $("slot").value;
+function editor() {
+  let target = $("plan");
+  if (!target) return;
+  $("edit").innerHTML =
+    "<button id=spin>Rotate " +
+    rotation * 90 +
+    '°</button><button id=boost class="' +
+    (upgrade ? "on" : "") +
+    '">Reinforce +2</button><input aria-label="Orbit camera" id=orbit type=range min=-3.14 max=3.14 step=.02 value="' +
+    view +
+    '"><select id=slot><option>1</option><option>2</option><option>3</option></select><button id=save>Save</button><button id=load>Load</button><button id=try>Test</button>';
+  $("slot").value = local.pdSlot || 1;
+  $("slot").onchange = (e) => (local.pdSlot = e.target.value);
+  $("spin").onclick = () => {
+    rotation = (rotation + 1) % 4;
+    build();
+  };
+  $("boost").onclick = () => {
+    upgrade = !upgrade;
+    build();
+  };
+  $("save").onclick = () => {
+    local[slot()] = JSON.stringify(base);
+    note("Preset saved on this device");
+  };
+  $("load").onclick = () => {
+    if (!ready && local[slot()]) {
+      base = JSON.parse(local[slot()]);
+      build();
+    }
+  };
+  $("try").onclick = () => {
+    if (ready) return;
+    trial = true;
+    let pair = [loadout(), { k: 1, name: "Dummy", base: {} }];
+    if (idx) pair.reverse();
+    let state = start(pair, mode, crypto.randomUUID());
+    state.map = map;
+    enter(state);
+    note("Base test • B returns to planning");
+  };
+  if (ready) for (let el of $("edit").children) el.disabled = true;
+  mini ??= new T.WebGLRenderer({ antialias: true });
+  let el = mini.domElement;
+  target.append(el);
+  let scene = new T.Scene(),
+    camera = new T.OrthographicCamera(-15, 15, 7, -7, 0.1, 90),
+    ray = new T.Raycaster(),
+    cells = [],
+    cast = new T.Vector2();
+  mini.setSize(1000, 450, false);
+  scene.background = new T.Color(0x0a1829);
+  scene.add(new T.HemisphereLight(0xffffff, 0xa7baca, 1.85));
+  let lamp = new T.DirectionalLight(0xffffff, 2);
+  lamp.position.set(-5, 12, 4);
+  scene.add(lamp);
+  let pos = (n) => ({
+    x: ((n % 9) - 4) * 3,
+    z: (Math.floor(n / 9) - 1.5) * 2.25,
+  });
+  function model(n, v) {
+    let k = v % 20;
+    return structure(
+      scene,
+      {
+        ...pos(n),
+        k,
+        h: [3, 1.1, 3.6, 1.6, 0.12, 0.2, 0.12, 3, 0.18, 1.7, 2][k],
+        rot: Math.floor(v / 20) % 4,
+        up: v >= 80,
+      },
+      cfg.tint || [blue, pink][idx],
+    );
+  }
+  let pieces = {};
+  for (let n = 0; n < 36; n++) {
+    let { x, z } = pos(n);
+    cells.push(
+      box(scene, n % 2 ? 0x25536a : 0x326277, x, -0.12, z, 2.91, 0.24, 2.15),
+    );
+    if (n in base) pieces[n] = model(n, base[n]);
+  }
+  box(scene, pink, 0, 0.01, -4.65, 27, 0.05, 0.12);
+  let ghost =
+    tool === 11
+      ? box(scene, pink, 0, 0, 0, 2.5, 0.16, 2)
+      : model(0, tool + rotation * 20);
+  ghost.traverse((o) => {
+    if (o.material) {
+      o.material = o.material.clone();
+      o.material.transparent = true;
+      o.material.opacity = 0.5;
+    }
+  });
+  ghost.visible = false;
+  function draw() {
+    camera.position.set(22 * Math.sin(view), 26, 22 * Math.cos(view));
+    camera.lookAt(0, 0, 0);
+    camera.zoom = zoom / (1 + Math.abs(Math.sin(view)) * 0.68);
+    camera.updateProjectionMatrix();
+    mini.render(scene, camera);
+  }
+  draw();
+  $("orbit").oninput = (e) => {
+    view = +e.target.value;
+    draw();
+  };
+  el.onwheel = (e) => {
+    e.preventDefault();
+    zoom = Math.max(0.6, Math.min(1.7, zoom - e.deltaY * 0.001));
+    draw();
+  };
+  el.oncontextmenu = (e) => e.preventDefault();
+  let active = false,
+    prev = -1;
+  el.onpointermove = (e) => {
+    if (ready) return;
+    let rect = el.getBoundingClientRect();
+    cast.set(
+      ((e.clientX - rect.left) * 2) / rect.width - 1,
+      1 - ((e.clientY - rect.top) * 2) / rect.height,
+    );
+    ray.setFromCamera(cast, camera);
+    let n = cells.indexOf(ray.intersectObjects(cells)[0]?.object);
+    ghost.visible = n >= 0;
+    if (n >= 0) {
+      let { x, z } = pos(n);
+      ghost.position.set(x, 0.04, z);
+      if (active && n !== prev) {
+        prev = n;
+        place(n, e.buttons === 2);
+        if (pieces[n]) scene.remove(pieces[n]);
+        if (n in base) pieces[n] = model(n, base[n]);
+        ghost.visible = false;
+      }
+    }
+    draw();
+  };
+  el.onpointerdown = (e) => {
+    active = true;
+    el.setPointerCapture(e.pointerId);
+    el.onpointermove(e);
+  };
+  el.onpointerup = el.onpointercancel = () => {
+    if (active) {
+      active = false;
+      ghost.traverse((o) => o.material?.dispose());
+      build();
+    }
+  };
+  el.onpointerleave = () => {
+    ghost.visible = false;
+    draw();
+  };
+}
+function prefs() {
+  panel(
+    "Settings",
+    "<p>Graphics &nbsp; <select id=quality>" +
+      ["Laptop", "Balanced", "High"]
+        .map(
+          (x, i) =>
+            "<option value=" +
+            i +
+            (cfg.level === i ? " selected" : "") +
+            ">" +
+            x +
+            "</option>",
+        )
+        .join("") +
+      "</select></p><p>Mouse sensitivity <input type=range min=.25 max=2.5 step=.05 value=" +
+      cfg.sens +
+      " id=sens></p><p>Crosshair <select id=ret>" +
+      ["+", "•", "⊕", "◇"]
+        .map(
+          (t) =>
+            "<option " +
+            (cfg.reticle === t ? "selected" : "") +
+            ">" +
+            t +
+            "</option>",
+        )
+        .join("") +
+      "</select></p><div class=row>" +
+      ["sunset", "rain", "audio", "music"]
+        .map((x) =>
+          button(
+            x + " " + (cfg[x] ? "ON" : "OFF"),
+            "toggleOpt('" + x + "')",
+            cfg[x] ? "on" : "",
+          ),
+        )
+        .join("") +
+      "</div><p>Sound starts muted each session. T switches precision aiming during matches.</p>",
+  );
+  $("quality").onchange = (e) => {
+    cfg.level = +e.target.value;
+    apply();
+  };
+  $("sens").oninput = (e) => {
+    cfg.sens = +e.target.value;
+    storeCfg();
+  };
+  $("ret").onchange = (e) => {
+    cfg.reticle = e.target.value;
+    storeCfg();
+  };
+}
+function apply() {
+  storeCfg();
+  lighting(cfg.level, cfg.sunset);
+  lobby();
+}
+function tone(hz, d = 0.11) {
+  if (!cfg.audio || !ac) return;
+  let o = ac.createOscillator(),
+    a = ac.createGain();
+  o.frequency.value = hz;
+  a.gain.setValueAtTime(0.045, ac.currentTime);
+  a.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + d);
+  o.connect(a).connect(ac.destination);
+  o.start();
+  o.stop(ac.currentTime + d);
+}
+setInterval(() => {
+  if (cfg.music && phase === "play")
+    tone(
+      [196, 293, 392, 247, 330, 293, 220, 247][
+        Math.floor(Date.now() / 330) % 8
+      ],
+      0.32,
+    );
+}, 330);
+function locker() {
+  preview = true;
+  let profile = me?.id || "guest",
+    owned = JSON.parse(local["looks" + profile] || "[]"),
+    balance =
+      (me?.games || 0) * 100 + (me?.wins || 0) * 50 - owned.length * 100;
+  show(
+    "<section class=locker>" +
+      back() +
+      "<h2>Staff locker</h2><p>" +
+      classes[k][0] +
+      " • " +
+      classes[k][1] +
+      ' HP</p><div class="row tools">' +
+      classes
+        .map((a, i) => button(a[0], "dress(" + i + ")", k === i ? "on" : ""))
+        .join("") +
+      "</div><p>" +
+      passive[k] +
+      " · " +
+      classes[k][4] +
+      "</p><small>" +
+      balance +
+      " tokens • +100 per duel · +50 per win</small><p class=row>" +
+      [0, 0x9954fa, 0x65d451, 0xff782e]
+        .map((x, i) =>
+          button(
+            ["Team", "Violet", "Lime", "Orange"][i] +
+              (x && !owned.includes(x) ? " 100" : ""),
+            "buy(" + x + ")",
+            cfg.tint === x ? "on" : "",
+          ),
+        )
+        .join("") +
+      "</p><p>Skins and presets are saved in this browser. Locked classes are available in practice.</p></section>",
+  );
+  window.buy = (x) => {
+    if (x && !owned.includes(x)) {
+      if (balance < 100) return note("Finish a duel to earn tokens");
+      owned.push(x);
+      local["looks" + profile] = JSON.stringify(owned);
+    }
+    cfg.tint = x;
+    storeCfg();
+    locker();
+  };
+  setHero(k, hat, cfg.tint || blue);
+  lobby();
+}
+Object.assign(window, {
+  prefs,
+  locker,
+  dress: (i) => {
+    k = i;
+    locker();
+  },
+  toggleOpt: (x) => {
+    cfg[x] = !cfg[x];
+    if (cfg.audio) {
+      ac ??= new AudioContext();
+      ac.resume();
+      tone(430);
+    }
+    apply();
+    prefs();
+  },
+});
+let lastRender = 0;
+function idle(now) {
+  if (phase !== "home" || now - lastRender < 45) return;
+  breeze(now, cfg.rain);
+  lastRender = now;
+  hero.rotation.y = preview
+    ? now * 0.0006
+    : -0.66 + Math.sin(now * 0.0006) * 0.12;
+  hero.position.y = 0.03 + Math.sin(now * 0.003) * 0.018;
+  r.render(s, cam);
+}
+let particles = [],
+  lastTag = -1,
+  previousShots = 0,
+  replayFrames = [],
+  lastReplay = [],
+  oldHits = 0;
+function resetFX() {
+  particles = [];
+  lastTag = -1;
+  previousShots = 0;
+  replayFrames = [];
+  lastReplay = [];
+  oldHits = 0;
+}
+function begin(state) {
+  if (!state.t) state.intro = trial ? 0 : 3;
+  else state.intro = 0;
+}
+function burst(x, y, z, c) {
+  for (let i = 0; i < 12; i++) {
+    let o = box(world, c, x, y, z, 0.09, 0.09, 0.09, true);
+    particles.push({
+      o,
+      t: performance.now(),
+      x,
+      y,
+      z,
+      v: Math.random() * 4 + 1,
+      a: i * 2.4,
+    });
+  }
+}
+function effects(game, id, enemy, blocks, now, stopped) {
+  let p = game.p[id],
+    q = game.p[1 - id],
+    run = !!(keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD);
+  hand.position.x = run && !stopped ? Math.sin(now * 0.013) * 0.013 : 0;
+  hand.position.y = 0.009 * Math.cos(now * (run ? 0.02 : 0.003));
+  hand.rotation.z = p.low ? -0.18 : 0;
+  enemy.scale.y = q.low ? 0.68 : 1;
+  for (let j of [0, 5])
+    enemy.children[j].rotation.x =
+      Math.sin(now * 0.014) * (j ? 1 : -1) * (q.walk ? 0.55 : 0.03);
+  if (p.shots !== previousShots) {
+    previousShots = p.shots;
+    tone(165, 0.08);
+  }
+  if (p.hits !== oldHits) {
+    oldHits = p.hits;
+    tone(770);
+    $("damage").textContent = "−" + p.lastDamage;
+    $("damage").animate(
+      [
+        { opacity: 1, transform: "translateY(0)" },
+        { opacity: 0, transform: "translateY(-52px)" },
+      ],
+      500,
+    );
+  }
+  if (
+    !stopped &&
+    (!replayFrames.length || game.t - replayFrames.at(-1).t > 0.065)
+  ) {
+    replayFrames.push({ t: game.t, p: game.p.map((a) => ({ ...a })) });
+    if (replayFrames.length > 32) replayFrames.shift();
+  }
+  if (game.tag && game.tag.t !== lastTag) {
+    let t = game.tag;
+    lastTag = t.t;
+    lastReplay = replayFrames.slice(0, -1);
+    burst(t.x, t.y + 1, t.z, t.i ? pink : blue);
+    let body = enemy.clone();
+    body.visible = true;
+    world.add(body);
+    particles.push({
+      o: body,
+      t: now,
+      x: t.x,
+      y: t.y,
+      z: t.z,
+      v: 1,
+      a: t.a,
+      body: true,
+    });
+  }
+  particles = particles.filter((f) => {
+    let u = (now - f.t) / 1000;
+    if (u > 0.68) {
+      world.remove(f.o);
+      return false;
+    }
+    f.o.position.set(
+      f.x + Math.sin(f.a) * u * 2,
+      Math.max(0.1, f.y + u * f.v - 6 * u * u),
+      f.z + Math.cos(f.a) * u * 2,
+    );
+    f.o.rotation.z = u * (f.body ? 2.4 : 7);
+    return true;
+  });
+  if (game.intro > 0) {
+    let t = game.intro / 3;
+    blocks.forEach((o) => (o.scale.y = Math.max(0.02, 1 - t * t)));
+  } else blocks.forEach((o) => (o.scale.y = 1));
+}
+function overlay(game, id) {
+  let p = game.p[id],
+    q = game.p[1 - id],
+    max = classes[game.l[id].k][1];
+  $("bottom").innerHTML =
+    "<div class=health><small>" +
+    classes[game.l[id].k][0] +
+    "</small><strong>♥ " +
+    Math.ceil(p.hp) +
+    '</strong><meter value="' +
+    p.hp +
+    '" max="' +
+    max +
+    '"></meter></div><div class=skills>' +
+    [
+      ["E", classes[game.l[id].k][3], p.cd, 16],
+      ["R", "Overdrive", p.ult, 50],
+    ]
+      .map(
+        ([key, name, v, m]) =>
+          "<div><b>" +
+          key +
+          " · " +
+          name +
+          "</b> " +
+          (Math.ceil(v) || "✓") +
+          '<meter value="' +
+          (m - v) +
+          '" max="' +
+          m +
+          '"></meter></div>',
+      )
+      .join("") +
+    "</div><b>" +
+    (trial
+      ? "B · Back to base"
+      : (p.shield ? "Shield · " : "") +
+        (p.buff ? "Boost · " : "") +
+        "P Pause · T " +
+        (pad ? "Precision" : "Aim")) +
+    "</b>";
+  $("count").textContent = game.intro > 0 ? Math.ceil(game.intro) : "";
+  $("feed").textContent =
+    game.tag && game.t - game.tag.t < 3
+      ? game.tag.i === id
+        ? "You tagged " + game.l[1 - id].name
+        : game.l[1 - id].name + " tagged you"
+      : "";
+  let ctx = $("radar").getContext("2d");
+  ctx.clearRect(0, 0, 120, 152);
+  ctx.save();
+  ctx.translate(60, 76);
+  if (id) ctx.rotate(Math.PI);
+  for (let b of game.b)
+    if (b.hp > 0) {
+      ctx.fillStyle = ["#23deed", "#ff4777", "#cbd7e3"][b.i];
+      ctx.fillRect(b.x * 3.6 - 4, b.z * 3.6 - 3, 8, 6);
+    }
+  for (let a of [q, p]) {
+    if (a === q && q.skill && game.l[1 - id].k === 6) continue;
+    ctx.fillStyle = a === p ? "white" : "#ff4265";
+    ctx.beginPath();
+    ctx.arc(a.x * 3.6, a.z * 3.6, 4, 0, 7);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+function career() {
+  let v = JSON.parse(local["stats" + me.id] || "{}");
+  return (
+    "<p>" +
+    me.games +
+    " duels · " +
+    me.wins +
+    " wins · Best streak " +
+    me.best +
+    "</p><small>This device, including practice · " +
+    (v.tags || 0) +
+    " tags · " +
+    Math.round((100 * (v.hits || 0)) / (v.shots || 1)) +
+    "% accuracy</small>"
+  );
+}
+function remember(game, id) {
+  if (trial) return;
+  let key = "stats" + (me?.id || "guest"),
+    v = JSON.parse(local[key] || '{"tags":0,"shots":0,"hits":0}');
+  for (let f of ["tags", "shots", "hits"]) v[f] += game.p[id][f] || 0;
+  local[key] = JSON.stringify(v);
+}
+function report(game, win) {
+  return (
+    "<p>MVP · " +
+    (win < 0 ? "Shared honours" : esc(game.l[win].name)) +
+    "</p>" +
+    game.p
+      .map(
+        (a, i) =>
+          "<p>" +
+          esc(game.l[i].name) +
+          " · " +
+          a.tags +
+          " tags · " +
+          a.damage +
+          " damage · " +
+          Math.round((100 * a.hits) / (a.shots || 1)) +
+          "% accuracy</p>",
+      )
+      .join("") +
+    (lastReplay.length ? button("Last tag replay", "replay()") : "")
+  );
+}
+window.replay = () => {
+  let start = performance.now(),
+    who = g.tag.i;
+  ui.hidden = true;
+  function play(now) {
+    if (phase !== "done") return;
+    let f = lastReplay[Math.floor((now - start) / 135)];
+    if (!f) {
+      ui.hidden = false;
+      return;
+    }
+    let p = f.p[who],
+      q = f.p[1 - who];
+    cam.position.set(p.x, p.y + eye(p), p.z);
+    cam.rotation.set(p.pitch, -p.a, 0, "YXZ");
+    foe.visible = true;
+    foe.position.set(q.x, q.y, q.z);
+    foe.rotation.y = Math.PI - q.a;
+    r.render(s, cam);
+    requestAnimationFrame(play);
+  }
+  requestAnimationFrame(play);
+};
+
 home();
 requestAnimationFrame(frame);
 if (local.pdToken)
