@@ -236,3 +236,62 @@ meter::-webkit-meter-optimum-value {
     padding-top: 3vh;
   }
 }
+.slots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  margin: 8px 0;
+}
+.slots label {
+  font-size: 10px;
+  letter-spacing: 0.2px;
+}
+.slots select {
+  display: block;
+  width: 100%;
+  font-size: 11px;
+  padding: 9px 4px;
+  letter-spacing: 0;
+  margin: 5px 0;
+}
+.slots span {
+  color: #fff;
+  text-transform: none;
+  font: 12px Arial;
+}
+#ruleset {
+  padding: 9px 11px;
+  background: #203653;
+  border-radius: 7px;
+  font-size: 13px;
+  cursor: pointer;
+}
+#telemetry,
+#gear,
+#signal {
+  position: absolute;
+  background: #07152ad9;
+  border-radius: 7px;
+  padding: 7px 12px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+#telemetry {
+  top: calc(3% + 158px);
+  left: 2%;
+}
+#gear {
+  bottom: calc(4% + 72px);
+  right: 3%;
+  text-align: right;
+}
+#gear strong {
+  color: var(--mint);
+  font-size: 16px;
+}
+#signal {
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 17%;
+  color: #ffda42;
+}

@@ -123,6 +123,9 @@ for (let i of [-1, 1]) {
   o.rotation.y = i > 0 ? Math.PI : 0;
 }
 export function lobby() {
+  stretch(false);
+  cam.fov = 70;
+  cam.updateProjectionMatrix();
   cam.position.set(0, 1.35, 10.7);
   cam.rotation.set(0, -0.23, 0);
   hero.visible = true;
@@ -159,6 +162,7 @@ for (let i = -7; i <= 7; i++)
 for (let j = -3; j <= 3; j++) box(gym, navy, 0, 11.7, j * 6, 31, 0.4, 0.25);
 gym.visible = false;
 export function arena(indoor) {
+  stretch(true);
   gym.visible = !!indoor;
   yard.visible = !indoor;
 }
@@ -334,3 +338,43 @@ function ink(a) {
     child.add(edge);
   }
 }
+const environment = group();
+for (let o of [...s.children])
+  if (o !== environment && o !== hero && o !== world && o !== cam && !o.isLight)
+    environment.add(o);
+export function stretch(active) {
+  environment.scale.set(active ? 2 : 1, 1, active ? 2 : 1);
+  s.fog.near = active ? 60 : 32;
+  s.fog.far = active ? 115 : 83;
+}
+// Batch repeated static scenery without merging independently destructible pieces.
+export function batch(root) {
+  const bins = new Map();
+  for (let o of root.children) {
+    if (
+      !o.isMesh ||
+      o.isInstancedMesh ||
+      o.children.length ||
+      o.geometry !== cube
+    )
+      continue;
+    if (!bins.has(o.material)) bins.set(o.material, []);
+    bins.get(o.material).push(o);
+  }
+  for (let [mat, list] of bins) {
+    if (list.length < 3) continue;
+    let mesh = new T.InstancedMesh(cube, mat, list.length);
+    mesh.receiveShadow = true;
+    mesh.castShadow = list.some((o) => o.castShadow);
+    list.forEach((o, i) => {
+      o.updateMatrix();
+      mesh.setMatrixAt(i, o.matrix);
+      root.remove(o);
+    });
+    root.add(mesh);
+  }
+}
+batch(environment);
+batch(gym);
+batch(yard);
+export const skyObjects = environment.children;

@@ -1,5 +1,16 @@
 import * as T from "three";
-import { box, group, navy, yellow, blue, pink, s, world } from "./scene";
+import {
+  batch,
+  skyObjects,
+  box,
+  group,
+  navy,
+  yellow,
+  blue,
+  pink,
+  s,
+  world,
+} from "./scene";
 export const price = [3, 2, 5, 6, 2, 4, 3, 1, 2, 5, 2, 0];
 export function structure(parent, b, c, map = 0) {
   let o = group(parent),
@@ -8,6 +19,35 @@ export function structure(parent, b, c, map = 0) {
     white = 0xfffbe0;
   let d = (...v) => box(o, ...v);
   o.position.set(b.x, 0, b.z);
+  if (b.house) {
+    let y = b.bottom || 0,
+      h = b.h - y;
+    d(
+      b.stair
+        ? navy
+        : [
+            0xe18551, 0x24547d, 0x3e8e80, 0xeba53e, 0x896048, 0x885bad,
+            0x6a8197, 0xe2577a,
+          ][map],
+      0,
+      y + h / 2,
+      0,
+      b.w * 2,
+      h,
+      b.d * 2,
+    );
+    d(
+      b.stair ? yellow : 0xffedce,
+      0,
+      b.h - 0.06,
+      0,
+      b.w * 2 + 0.03,
+      0.12,
+      b.d * 2 + 0.03,
+    );
+    if (!b.stair && !y) d(navy, 0, 1, 0, b.w * 2 + 0.04, 0.24, b.d * 2 + 0.04);
+    return o;
+  }
   o.rotation.y = ((b.rot || 0) * Math.PI) / 2;
   if (b.i === 2)
     c = [
@@ -89,6 +129,8 @@ export function structure(parent, b, c, map = 0) {
 }
 let decor = group();
 export function decorate(m) {
+  decor.scale.set(2, 1, 2);
+  for (let o of decor.children) if (o.isInstancedMesh) o.dispose();
   decor.clear();
   let d = (...v) => box(decor, ...v);
   for (let i of [-1, 1]) {
@@ -200,6 +242,7 @@ export function decorate(m) {
     }
   }
   if ([3, 6].includes(m)) d(0x899db2, 0, 0, 0, 30, 0.033, 40);
+  batch(decor);
 }
 const white = 0xfef7d6;
 const geom = new T.PlaneGeometry(1.25, 1.25),
@@ -265,9 +308,10 @@ const drops = new T.Points(
   }),
 );
 s.add(drops);
+drops.scale.set(2, 1, 2);
 drops.visible = false;
-const clouds = s.children.filter((o) => o.position.y === 14),
-  leaves = s.children.filter(
+const clouds = skyObjects.filter((o) => o.position.y === 14),
+  leaves = skyObjects.filter(
     (o) => o.position.y === 5 && Math.abs(o.position.x) === 18,
   );
 export function breeze(now, rain) {

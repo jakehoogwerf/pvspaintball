@@ -125,6 +125,7 @@ function home() {
   phase = "home";
   hud.hidden = true;
   document.exitPointerLock?.();
+  lighting(cfg.level, cfg.sunset);
   arena(false);
   decorate(0);
   lobby();
@@ -226,7 +227,7 @@ async function board() {
 function guide() {
   panel(
     "Field guide",
-    "<p>Shift sprints. C crouches. Shift + C slides. Jump near cover to mantle. Drag over the base grid to paint a layout. Right-click to remove. Rotate your view with the dial and zoom with the wheel.</p><p>Host a duel and share your code privately. Build on your half, then lock in. The top row faces midfield. Each completed duel increases your budget up to 60 credits. Damage resets between matches.</p><p>WASD moves. Click the field for mouse look, or drag to look. Arrows aim, F or click fires, Space jumps. E activates your class. R gives 5s protection and 8s boosted paint. Gold pickups heal and boost. 1–4 send taunts. Both press P to pause and again to resume.</p><p>Aiming is fully manual. Press T to toggle precision aiming. Esc releases the cursor. B returns to the lobby during a pause or disconnection.</p><p>" +
+    "<p>Hold Space to bunny hop. Tap again near landing to gain extra speed. Strafe in midair. Jump against a wall to rebound. Sprint beside a wall for a slower descent. J dashes. H grapples toward cover. Q cycles your three paint options. Hold Z with Longshot to zoom. X takes a green crate. G throws a paint balloon. V builds temporary cover.</p><p>Shift sprints. C crouches. Shift + C slides. Jump near cover to mantle. Drag over the base grid to paint a layout. Right-click to remove. Rotate your view with the dial and zoom with the wheel.</p><p>Host a duel and share your code privately. Build on your half, then lock in. The top row faces midfield. Each completed duel increases your budget up to 60 credits. Damage resets between matches.</p><p>WASD moves. Click the field for mouse look, or drag to look. Arrows aim, F or click fires, Space jumps. E activates your class. R gives 5s protection and 8s boosted paint. Gold pickups heal and boost. 1–4 send taunts. Both press P to pause and again to resume.</p><p>Aiming is fully manual. Press T to toggle precision aiming. Esc releases the cursor. B returns to the lobby during a pause or disconnection.</p><p>" +
       tools
         .slice(0, -1)
         .map((t, i) => "<b>" + t + "</b> " + tips[i])
@@ -272,7 +273,7 @@ async function connect(code) {
       linked = status === "SUBSCRIBED";
     });
   build();
-  if (saved?.g && saved.g.t < 180) enter(saved.g);
+  if (saved?.g?.limit && saved.g.t < saved.g.limit) enter(saved.g);
 }
 function practice() {
   solo = true;
@@ -302,6 +303,7 @@ function build() {
   keys = {};
   mouse = false;
   document.exitPointerLock?.();
+  lighting(cfg.level, cfg.sunset);
   arena(false);
   decorate(0);
   lobby();
@@ -390,15 +392,16 @@ function build() {
         .join("") +
       " </select></p><p>" +
       rules[mode] +
-      "</p><p id=status></p>" +
+      "</p><div id=arsenal></div><p id=status></p>" +
       button(
         solo ? "Start practice →" : ready ? "Locked in" : "Lock in →",
         "lock()",
         "primary",
         ready,
       ) +
-      "</article></div><small>WASD move · Arrows aim · F fire · Space jump · E skill · R ultimate · P pause · 1–4 taunts</small>",
+      "</article></div><small>WASD move · Hold Space to hop · J dash · H grapple · Q cycle · X take · V cover · G balloon · F fire · E skill · R ultimate</small>",
   );
+  arsenal();
   editor();
   statusLine();
 }
@@ -417,7 +420,7 @@ function statusLine() {
 }
 function credits() {
   return Math.max(
-    Math.min(20, 12 + (me?.games || 0)) * 3,
+    Math.round(Math.min(20, 12 + (me?.games || 0)) * 3 * opt.budget),
     me ? cost(me.base) : 0,
   );
 }
@@ -433,6 +436,8 @@ function place(n, del = false) {
 }
 function loadout() {
   return {
+    opt: { ...opt },
+    bag: loadBag(bag, opt),
     base: { ...base },
     name: me?.name || "You",
     k,
@@ -515,14 +520,27 @@ function checkpoint() {
 function receive(m) {
   if (trial) return;
   last = performance.now();
+  if (m.type === "echo") {
+    latency = Math.round(performance.now() - m.at);
+    return;
+  }
+  if (m.type === "ping") {
+    send({ type: "echo", at: m.at });
+    return;
+  }
   if (m.type === "hello") {
     peer = m;
+    if (!m.opt) return;
     if (
       phase === "build" &&
       idx &&
       m.round >= round &&
-      (mode !== m.mode || map !== m.map || round !== m.round)
+      (JSON.stringify(opt) !== JSON.stringify(m.opt) ||
+        mode !== m.mode ||
+        map !== m.map ||
+        round !== m.round)
     ) {
+      opt = m.opt;
       map = m.map;
       mode = m.mode;
       round = m.round;
@@ -536,6 +554,7 @@ function receive(m) {
       m.ready &&
       round === m.round &&
       map === m.map &&
+      JSON.stringify(opt) === JSON.stringify(m.opt) &&
       mode === m.mode &&
       m.l
     )
@@ -543,9 +562,10 @@ function receive(m) {
     statusLine();
   } else if (m.type === "state" && idx && m.round >= round) {
     round = m.round;
+    stateTime = performance.now();
     if (g?.id !== m.g.id) enter(m.g);
     else if (m.g.t >= g.t || g.t - m.g.t < 2) g = m.g;
-    if (g.t >= 180 && phase === "play") finish();
+    if (g.t >= g.limit && phase === "play") finish();
   } else if (m.type === "input" && !idx && g?.id === m.id) {
     other = m.u;
     g.pause[1] = m.pause;
@@ -557,6 +577,7 @@ setInterval(() => {
     if (!solo)
       send({
         type: "hello",
+        opt,
         round,
         mode,
         map,
@@ -565,7 +586,10 @@ setInterval(() => {
         l: ready && peer.ready ? loadout() : null,
       });
   }
-  if (phase === "play" && alive() && !trial) checkpoint();
+  if (phase === "play" && alive() && !trial) {
+    checkpoint();
+    if (!solo) send({ type: "ping", at: performance.now() });
+  }
 }, 550);
 setInterval(() => {
   if (solo || trial || !g) return;
@@ -573,9 +597,11 @@ setInterval(() => {
     send({ type: "state", round, g });
   if (idx && phase === "play")
     send({ type: "input", id: g.id, u: input(), pause: paused });
-}, 125);
+}, 85);
 function enter(state) {
   g = state;
+  opt = g.opt;
+  lighting(cfg.level, opt.sky === "Sunset");
   for (let p of g.p)
     for (let key of ["damage", "shots", "hits", "rest", "slide"]) p[key] ??= 0;
   map = g.map ?? map;
@@ -600,6 +626,7 @@ function enter(state) {
   events = {};
   world.visible = hand.visible = true;
   setup();
+  extras();
   begin(g);
   checkpoint();
 }
@@ -701,6 +728,7 @@ function input() {
     low: keys.KeyC,
     run: keys.ShiftLeft || keys.ShiftRight,
     jump: keys.Space,
+    take: keys.KeyX,
     fire: mouse || keys.KeyF,
     ...events,
   };
@@ -711,12 +739,21 @@ function bot() {
   let [q, p] = g.p,
     d = dist(p, q),
     t = g.t,
-    target = mode === 2 && Math.hypot(p.x, p.z) > 2 ? { x: 0, z: 0 } : q;
+    target =
+      mode === 4
+        ? flag(p.flag ? 1 : 0)
+        : mode === 7 && g.tokens.length
+          ? g.tokens[0]
+          : mode === 1
+            ? { x: 4, z: 36 }
+            : mode === 2 && Math.hypot(p.x, p.z) > 2
+              ? { x: 0, z: 0 }
+              : q;
   return {
     a: Math.atan2(target.x - p.x, p.z - target.z) + Math.sin(t * 3) * 0.083,
     pitch: Math.atan2(q.y - p.y - 0.4, d),
     x: Math.sin(t * 1.9),
-    z: mode === 2 ? (target === q ? 0 : 1) : d > 8 ? 1 : 0,
+    z: target !== q ? 1 : mode === 2 ? 0 : d > 8 ? 1 : 0,
     fire: t % 1.2 < 0.25,
     jump: t % 2 < 0.3,
   };
@@ -728,33 +765,103 @@ const sayings = [
   "📎 See attached.",
   "💀 Could’ve been an email.",
 ];
+const bindings = {
+  KeyW: "Forward",
+  KeyA: "Left",
+  KeyS: "Back",
+  KeyD: "Right",
+  Space: "Hop",
+  KeyC: "Crouch",
+  KeyJ: "Dash",
+  KeyH: "Grapple",
+  KeyQ: "Cycle",
+  KeyG: "Balloon",
+  KeyV: "Cover",
+  KeyX: "Take",
+  KeyE: "Skill",
+  KeyR: "Ultimate",
+  KeyF: "Paint",
+  KeyZ: "Zoom",
+};
+function control(code) {
+  return (
+    Object.keys(bindings).find((k) => (cfg.binds?.[k] || k) === code) || code
+  );
+}
+function remap() {
+  let binds = (cfg.binds ??= {});
+  let choices = Object.keys(bindings);
+  $("binds").innerHTML = choices
+    .map(
+      (k) =>
+        "<label>" +
+        bindings[k] +
+        '<select data-bind="' +
+        k +
+        '">' +
+        choices
+          .map(
+            (c) =>
+              '<option value="' +
+              c +
+              '" ' +
+              ((binds[k] || k) === c ? "selected" : "") +
+              ">" +
+              c.replace("Key", "") +
+              "</option>",
+          )
+          .join("") +
+        "</select></label>",
+    )
+    .join("");
+  for (let el of $("binds").querySelectorAll("select"))
+    el.onchange = () => {
+      let k = el.dataset.bind,
+        other = control(el.value);
+      binds[other] = binds[k] || k;
+      binds[k] = el.value;
+      storeCfg();
+      remap();
+    };
+}
 window.onkeydown = (e) => {
   if (phase !== "play") return;
+  let code = control(e.code);
 
-  keys[e.code] = true;
+  keys[code] = true;
+  if (code === "Space" || code.startsWith("Arrow")) e.preventDefault();
   if (e.repeat) return;
-  if (e.code === "KeyP") {
+  if (code === "KeyP") {
     paused = !paused;
     g.pause[idx] = paused;
     if (solo || trial) g.pause[1] = paused;
   }
-  if (trial && e.code === "KeyB") {
+  if (trial && code === "KeyB") {
     trial = false;
     ready = false;
     build();
     return;
   }
-  if (e.code === "KeyB" && (!alive() || paused)) return home();
-  if (e.code === "KeyT") {
+  if (code === "KeyB" && (!alive() || paused)) return home();
+  if (code === "KeyT") {
     pad = !pad;
     note("Precision " + (pad ? "on" : "off"));
   }
-  if (e.code === "KeyF") events.fire = true;
-  if (e.code === "KeyE") events.e = true;
-  if (e.code === "KeyR") events.r = true;
+  let bind = {
+    KeyQ: "swap",
+    KeyG: "balloon",
+    KeyV: "cover",
+    KeyH: "hook",
+    KeyJ: "dash",
+    Space: "jump",
+  }[code];
+  if (bind) events[bind] = true;
+  if (code === "KeyF") events.fire = true;
+  if (code === "KeyE") events.e = true;
+  if (code === "KeyR") events.r = true;
   if (+e.key >= 1 && +e.key <= 4) events.say = +e.key;
 };
-window.onkeyup = (e) => (keys[e.code] = false);
+window.onkeyup = (e) => (keys[control(e.code)] = false);
 window.onblur = () => {
   keys = {};
   mouse = false;
@@ -768,7 +875,11 @@ canvas.onmousedown = () => {
 };
 window.onmouseup = () => (mouse = false);
 window.onmousemove = (e) => {
-  if (phase === "play" && (document.pointerLockElement || mouse)) {
+  if (
+    phase === "play" &&
+    !g.pause.every(Boolean) &&
+    (document.pointerLockElement || mouse)
+  ) {
     aim += e.movementX * 0.003 * cfg.sens * (pad ? 0.45 : 1);
     pitch = Math.max(
       -1.2,
@@ -810,7 +921,7 @@ function frame(now) {
         );
         elapsed -= step;
       }
-      if (g.t >= 180) {
+      if (g.t >= g.limit) {
         finish();
         return;
       }
@@ -821,31 +932,50 @@ function frame(now) {
     pitch = 0;
   }
 
-  cam.position.set(p.x, p.y + eye(p), p.z);
+  let lead =
+    idx && !trial && !stopped
+      ? Math.min(0.085, Math.max(0, (now - stateTime) / 1000))
+      : 0;
+  let target = new T.Vector3(
+    p.x + p.vx * lead,
+    p.y + eye(p),
+    p.z + p.vz * lead,
+  );
+  if (!lead || cam.position.distanceTo(target) > 3) cam.position.copy(target);
+  else cam.position.lerp(target, 1 - Math.exp(-32 * dt));
   cam.rotation.set(pitch, -aim, 0, "YXZ");
-  hand.position.z = p.fire * 0.21;
+  battlefield(p, q, now);
+  hand.position.z = Math.min(0.06, p.fire * 0.21);
   for (let [a, o] of [
     [p, flash],
     [q, foeFlash],
   ]) {
-    let speed = a.fire > 0 ? (a.buff ? 0.2 : 0.31) - a.fire : 1;
+    let speed = a.fire > 0 ? (a.interval || 0.24) - a.fire : 1;
     o.visible = speed < 0.24;
     let d = 0.75 + speed * 62;
     o.position.set(
       a.x + Math.sin(a.a) * d,
-      a.y + 1.46 + Math.tan(a.pitch) * d,
+      a.y + eye(a) + Math.tan(a.pitch) * d,
       a.z - Math.cos(a.a) * d,
     );
   }
 
-  foe.position.set(q.x, q.y, q.z);
+  let rivalPos = new T.Vector3(q.x, q.y, q.z);
+  if (!idx || foe.position.distanceTo(rivalPos) > 4)
+    foe.position.copy(rivalPos);
+  else foe.position.lerp(rivalPos, 1 - Math.exp(-21 * dt));
   foe.rotation.y = Math.PI - q.a;
   let enemy = g.l[1 - idx].k;
-  foe.visible = !(enemy === 6 && q.skill);
+  foe.visible = !q.waiting && !(enemy === 6 && q.skill);
   clone.visible = enemy === 5 && !!q.skill;
   if (clone.visible) clone.position.set(q.clone.x, q.clone.y, q.clone.z);
+  while (objects.length < g.b.length) {
+    let b = g.b[objects.length];
+    objects.push(structure(world, b, g.l[b.i].color || blue, map));
+  }
   objects.forEach((o, i) => {
     let b = g.b[i];
+    if (b.until) o.position.set(b.x, 0, b.z);
     if (o.visible && b.hp <= 0) burst(b.x, b.h / 2, b.z, yellow);
     o.visible = b.hp > 0;
   });
@@ -868,7 +998,7 @@ function frame(now) {
   breeze(now, cfg.rain && ![1, 2, 5].includes(map));
   effects(g, idx, foe, objects, now, stopped);
   r.render(s, cam);
-  let sec = Math.ceil(180 - g.t),
+  let sec = Math.ceil(g.limit - g.t),
     msg =
       g.intro > 0
         ? arenas[map]
@@ -914,7 +1044,7 @@ import {
   decorate,
 } from "./art";
 const cfg = {
-  level: 1,
+  level: 0,
   sens: 1,
   tint: 0,
   reticle: "+",
@@ -973,6 +1103,7 @@ function editor() {
     trial = true;
     let pair = [loadout(), { k: 1, name: "Dummy", base: {} }];
     if (idx) pair.reverse();
+    pair[0].opt = opt;
     let state = start(pair, mode, crypto.randomUUID());
     state.map = map;
     enter(state);
@@ -1121,7 +1252,7 @@ function prefs() {
         )
         .join("") +
       "</select></p><div class=row>" +
-      ["sunset", "rain", "audio", "music"]
+      ["rain", "audio", "music"]
         .map((x) =>
           button(
             x + " " + (cfg[x] ? "ON" : "OFF"),
@@ -1132,6 +1263,19 @@ function prefs() {
         .join("") +
       "</div><p>Sound starts muted each session. T switches precision aiming during matches.</p>",
   );
+  $("quality").parentElement.insertAdjacentHTML(
+    "afterend",
+    "<p>Field of view <input type=range min=70 max=120 id=fov value=" +
+      (cfg.fov || 80) +
+      "><output id=fovnumber>" +
+      (cfg.fov || 80) +
+      '</output> <button onclick="document.documentElement.requestFullscreen()">Fullscreen</button></p>',
+  );
+  $("fov").oninput = (e) => {
+    cfg.fov = +e.target.value;
+    $("fovnumber").textContent = cfg.fov;
+    storeCfg();
+  };
   $("quality").onchange = (e) => {
     cfg.level = +e.target.value;
     apply();
@@ -1287,7 +1431,8 @@ function effects(game, id, enemy, blocks, now, stopped) {
   hand.position.x = run && !stopped ? Math.sin(now * 0.013) * 0.013 : 0;
   hand.position.y = 0.009 * Math.cos(now * (run ? 0.02 : 0.003));
   hand.rotation.z = p.low ? -0.18 : 0;
-  enemy.scale.y = q.low ? 0.68 : 1;
+  enemy.scale.set(0.65, 0.75 * (q.low ? 0.68 : 1), 0.65);
+  clone.scale.copy(enemy.scale);
   for (let j of [0, 5])
     enemy.children[j].rotation.x =
       Math.sin(now * 0.014) * (j ? 1 : -1) * (q.walk ? 0.55 : 0.03);
@@ -1298,7 +1443,8 @@ function effects(game, id, enemy, blocks, now, stopped) {
   if (p.hits !== oldHits) {
     oldHits = p.hits;
     tone(770);
-    $("damage").textContent = "−" + p.lastDamage;
+    $("damage").textContent =
+      (p.part === "head" ? "HEAD " : "") + "−" + p.lastDamage;
     $("damage").animate(
       [
         { opacity: 1, transform: "translateY(0)" },
@@ -1355,7 +1501,7 @@ function effects(game, id, enemy, blocks, now, stopped) {
 function overlay(game, id) {
   let p = game.p[id],
     q = game.p[1 - id],
-    max = classes[game.l[id].k][1];
+    max = classes[game.l[id].k][1] * game.opt.health;
   $("bottom").innerHTML =
     "<div class=health><small>" +
     classes[game.l[id].k][0] +
@@ -1408,13 +1554,26 @@ function overlay(game, id) {
   for (let b of game.b)
     if (b.hp > 0) {
       ctx.fillStyle = ["#23deed", "#ff4777", "#cbd7e3"][b.i];
-      ctx.fillRect(b.x * 3.6 - 4, b.z * 3.6 - 3, 8, 6);
+      ctx.fillRect(b.x * 1.8 - 2, b.z * 1.8 - 2, 4, 4);
     }
+  if (mode === 4)
+    for (let i of [0, 1]) {
+      ctx.fillStyle = i ? "#ff4577" : "#27deff";
+      ctx.fillRect(-5, flag(i).z * 1.8 - 3, 10, 6);
+    }
+  for (let a of game.tokens) {
+    ctx.fillStyle = "gold";
+    ctx.fillRect(a.x * 1.8 - 2, a.z * 1.8 - 2, 4, 4);
+  }
   for (let a of [q, p]) {
-    if (a === q && q.skill && game.l[1 - id].k === 6) continue;
+    if (
+      a === q &&
+      (game.t % 15 >= 2 || q.waiting || (q.skill && game.l[1 - id].k === 6))
+    )
+      continue;
     ctx.fillStyle = a === p ? "white" : "#ff4265";
     ctx.beginPath();
-    ctx.arc(a.x * 3.6, a.z * 3.6, 4, 0, 7);
+    ctx.arc(a.x * 1.8, a.z * 1.8, 4, 0, 7);
     ctx.fill();
   }
   ctx.restore();
@@ -1487,6 +1646,285 @@ window.replay = () => {
   }
   requestAnimationFrame(play);
 };
+
+import { flag, gear, defaults, loadBag, allowed } from "./sim";
+let stateTime = 0,
+  banners = [],
+  tokens = [],
+  rope;
+let opt = { ...defaults },
+  bag = JSON.parse(local.pdBag || "[0,3,7]"),
+  crates = [],
+  slicks = [],
+  trail = [],
+  clock = 0,
+  latency = 0,
+  rate = 0,
+  frames = 0,
+  oldItem = -1;
+const settings = {
+  minutes: ["Minutes", 3, 5, 10, 15],
+  speed: ["Pace", 0.85, 1, 1.25, 1.5],
+  gravity: ["Gravity", 0.65, 1, 1.3],
+  health: ["HP scale", 0.75, 1, 1.5, 2],
+  delay: ["Respawn (s)", 0, 2, 5],
+  budget: ["Credits", 1, 1.5, 2],
+  kit: ["Pool", "All", "Classic", "Chaos"],
+  bonus: ["Head bonus", true, false],
+  infinite: ["Unlimited skills", false, true],
+  sky: ["Light", "Day", "Sunset"],
+};
+function choices(vals, current) {
+  return vals
+    .map(
+      (v) =>
+        "<option " + (v === current ? "selected" : "") + ">" + v + "</option>",
+    )
+    .join("");
+}
+function arsenal() {
+  let list = loadBag(bag, opt);
+  $("arsenal").innerHTML =
+    "<small>Paint kit · Q to cycle</small><div class=slots>" +
+    list
+      .map(
+        (n, i) =>
+          '<label><select aria-label="Slot ' +
+          (i + 1) +
+          '" data-slot=' +
+          i +
+          " " +
+          (ready ? "disabled" : "") +
+          ">" +
+          allowed(opt)
+            .map(
+              (v) =>
+                "<option value=" +
+                v +
+                " " +
+                (v === n ? "selected" : "") +
+                ">" +
+                gear[v][0] +
+                "</option>",
+            )
+            .join("") +
+          "</select><span>" +
+          gear[n][3] +
+          "</span></label>",
+      )
+      .join("") +
+    "</div><details id=ruleset><summary>Match settings · " +
+    opt.minutes +
+    " min · " +
+    opt.kit +
+    "</summary><div class=slots>" +
+    Object.entries(settings)
+      .map(
+        ([key, [label, ...values]]) =>
+          "<label>" +
+          label +
+          "<select data-rule=" +
+          key +
+          " " +
+          (idx || ready ? "disabled" : "") +
+          ">" +
+          choices(values, opt[key]) +
+          "</select></label>",
+      )
+      .join("") +
+    "</div></details>";
+  for (let el of document.querySelectorAll("[data-slot]"))
+    el.onchange = () => {
+      let n = +el.value,
+        i = +el.dataset.slot,
+        j = list.indexOf(n);
+      if (j >= 0) list[j] = list[i];
+      list[i] = n;
+      bag = list;
+      local.pdBag = JSON.stringify(bag);
+      arsenal();
+    };
+  for (let el of document.querySelectorAll("[data-rule]"))
+    el.onchange = () => {
+      let k = el.dataset.rule;
+      opt[k] = settings[k][el.selectedIndex + 1];
+      build();
+      $("ruleset").open = true;
+    };
+}
+function extras() {
+  oldItem = -1;
+  trail = [];
+  slicks = [];
+  tokens = [];
+  banners = [];
+  rope = box(world, 0xf9db36, 0, 0, 0, 0.035, 0.035, 1);
+  if (mode === 4)
+    for (let i of [0, 1]) {
+      let pole = group(world);
+      banners.push(pole);
+      box(pole, navy, 0, 1, 0, 0.09, 2, 0.09);
+      box(pole, i ? pink : blue, 0.63, 1.66, 0, 1.2, 0.74, 0.09);
+      box(pole, i ? pink : blue, 0, 0.088, 0, 2.8, 0.055, 2.8);
+    }
+
+  crates = g.loot.map((a, i) => {
+    let o = group(world);
+    o.position.set(a.x, 0, a.z);
+    box(o, navy, 0, 0.06, 0, 1.3, 0.12, 1.3);
+    box(o, 0x89ffbb, 0, 0.17, 0, 1.1, 0.09, 1.1);
+    box(o, 0x40e2aa, 0, 1, 0, 0.84, 0.85, 0.84);
+    for (let f of [-1, 1]) box(o, navy, 0, 1, f * 0.43, 0.22, 0.85, 0.03);
+    box(o, 0xffffcd, 0, 1.16, 0, 0.86, 0.13, 0.86);
+    return o;
+  });
+}
+function battlefield(p, q, now) {
+  for (let [i, b] of banners.entries()) {
+    let carrier = g.p[1 - i],
+      a = carrier.flag ? carrier : flag(i);
+    b.position.set(a.x, carrier.flag ? a.y + 1.75 : 0, a.z);
+  }
+  g.tokens.forEach((a, i) => {
+    let o = (tokens[i] ??= box(
+      world,
+      yellow,
+      0,
+      0.7,
+      0,
+      0.48,
+      0.48,
+      0.19,
+      true,
+    ));
+    o.position.set(a.x, 0.7, a.z);
+    o.rotation.y = now * 0.004;
+  });
+  tokens.forEach((o, i) => (o.visible = i < g.tokens.length));
+  rope.visible = p.hook > 4.55 && !!p.anchor;
+  if (rope.visible) {
+    let y = p.y + eye(p) - 0.35,
+      b = new T.Vector3(p.anchor.x, p.anchor.y, p.anchor.z),
+      a = new T.Vector3(p.x, y, p.z);
+    rope.scale.z = a.distanceTo(b);
+    rope.position.lerpVectors(a, b, 0.5);
+    rope.lookAt(b);
+  }
+  frames++;
+  if (now - clock >= 1000) {
+    rate = Math.round((1000 * frames) / (now - clock));
+    frames = 0;
+    clock = now;
+  }
+  let id = p.bag[p.slot],
+    item = gear[id],
+    hint = "";
+  if (oldItem !== id) {
+    oldItem = id;
+    equip(id % 8, g.l[idx].color || [blue, pink][idx]);
+    hand.children[1].material = box(
+      new T.Group(),
+      g.l[idx].color || [blue, pink][idx],
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+    ).material;
+    for (let j = 0; j < 1 + (id % 4); j++)
+      box(
+        hand,
+        [yellow, pink, blue, 0x69ff99][Math.floor(id / 3)],
+        0.17,
+        -0.23,
+        -0.53 - 0.047 * j,
+        0.03,
+        0.12,
+        0.027,
+      );
+  }
+  let fov = keys.KeyZ && id === 3 ? 34 : cfg.fov || 80;
+  if (cam.fov !== fov) {
+    cam.fov = fov;
+    cam.updateProjectionMatrix();
+  }
+  crates.forEach((o, i) => {
+    let a = g.loot[i];
+    o.visible = a.cd <= 0 && mode !== 5;
+    o.rotation.y = now * 0.0015;
+    o.position.y = 0.035 * Math.sin(i + now * 0.005);
+    if (o.visible && dist(p, a) < 2.8) hint = "X · " + gear[a.id][0];
+  });
+  g.pools.forEach((a, i) => {
+    let o = (slicks[i] ??= box(
+      world,
+      0x8ddc35,
+      0,
+      0.1,
+      0,
+      2.5,
+      0.055,
+      2.5,
+      true,
+    ));
+    o.position.set(a.x, 0.1, a.z);
+  });
+  slicks.forEach((o, i) => (o.visible = i < g.pools.length));
+  let hidden = q.waiting || (g.l[1 - idx].k === 6 && q.skill);
+  if (!hidden && q.walk && (!trail.length || g.t - trail.at(-1).t > 0.23)) {
+    let o = box(
+      world,
+      g.l[1 - idx].color || pink,
+      q.x,
+      0.075,
+      q.z,
+      0.13,
+      0.018,
+      0.26,
+      true,
+    );
+    trail.push({ o, t: g.t });
+  }
+  while (trail.length && g.t - trail[0].t > 3) world.remove(trail.shift().o);
+  let angle = Math.atan2(q.x - p.x, p.z - q.z) - aim;
+  let steps =
+    !hidden && q.walk && dist(p, q) < 16
+      ? ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"][
+          ((Math.round((angle * 4) / Math.PI) % 8) + 8) % 8
+        ] + " Steps"
+      : "";
+  let pulse = p.flag
+    ? "Bring the flag home"
+    : q.flag
+      ? "Your flag is taken"
+      : g.t % 15 < 2
+        ? "Radar pulse"
+        : "Pulse in " + Math.ceil(15 - (g.t % 15)) + "s";
+  $("telemetry").textContent =
+    rate +
+    " FPS · " +
+    (solo ? "Solo" : latency + " ms") +
+    "   /   " +
+    Math.hypot(p.vx, p.vz).toFixed(1) +
+    " m/s";
+  $("gear").innerHTML =
+    "<strong>" +
+    item[0] +
+    "</strong> · " +
+    (p.charge ? Math.round(100 * p.charge) + "%" : item[3]) +
+    "<br>Q Cycle · G " +
+    p.balloons +
+    " balloons · V " +
+    p.foam +
+    " walls<br>Dash " +
+    (Math.ceil(p.dash) || "✓") +
+    " · Grapple " +
+    (Math.ceil(p.hook) || "✓");
+  $("signal").textContent = p.waiting
+    ? "Respawn " + Math.ceil(p.waiting)
+    : hint || steps || pulse;
+}
 
 home();
 requestAnimationFrame(frame);
