@@ -47,7 +47,7 @@ Seven new maps change how battles play out: **Frozen Lake** (slippery ice), **La
 
 Every model now has more detail: smoother heads and bodies, rounded limbs, faces with brows and noses, armour, capes, boots, more detailed weapons, mounts and siege engines, and layered trees and rough boulders. Laptop mode swaps in lighter shapes for older machines.
 
-The new units and maps are sandbox-only for now. Online rooms are checked by the pd-battles function, so redeploy it with this engine.js, then set `liveNew` to true in wars/main.js. Battles that use only the original units and maps simulate exactly as before, and Conquest still cycles through the original 15 maps, so old replays and campaigns are unaffected.
+The new units and maps are available in sandbox and online rooms. Keep pd-battles and the browser bundle on the same engine version. Battles that use only the original units and maps simulate exactly as before, and Conquest still cycles through the original 15 maps, so old replays and campaigns are unaffected.
 
 ## Simulator development
 

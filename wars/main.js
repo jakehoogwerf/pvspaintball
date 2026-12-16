@@ -127,10 +127,7 @@ const glyph = [
   "⛰",
   "♪",
 ];
-// Warband and Science Fair run in the sandbox straight away. Online rooms are
-// validated by the pd-battles function, so flip this once it is redeployed
-// with the current engine.js.
-const liveNew = false;
+const liveNew = true;
 const tips = {
   16: "Leaps onto enemies 2.5–7 m away every 7.5 s and slams on landing.",
   17: "Charges targets 2.6–9 m away, trampling and launching them.",
@@ -1084,10 +1081,13 @@ function confirmBattle() {
       fill(ai, 1);
       if (room.state.manual) ai.power = 1;
     }
+    let bad = 0;
     try {
-      room.armies = [teams[0], ai].map((a, i) => valid(a, room.state, i));
+      room.armies = [teams[0], ai].map((a, i) => {
+        bad = i;
+        return valid(a, room.state, i);
+      });
     } catch (e) {
-      let bad = teams[0].list.length ? 1 : 0;
       switchTeam(bad);
       return notice((bad ? "Red: " : "Blue: ") + e.message);
     }
