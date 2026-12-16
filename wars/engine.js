@@ -19,6 +19,8 @@ export const factions = [
   "Custom",
   "Warband",
   "Science Fair",
+  "Mythic",
+  "Playground",
 ];
 export const roles = [
   // vitality, power, reach, pace, interval, size, cost, trait
@@ -45,6 +47,15 @@ export const roles = [
   [130, 14, 1.25, 2.5, 8, 1.05, 180, "Whirlwind"],
   [76, 18, 5, 1.6, 15, 0.98, 175, "Chain zap"],
   [62, 72, 0.9, 3.1, 1, 0.92, 120, "Explodes"],
+  // Roles 22+ belong to the Mythic and Playground units only.
+  [78, 17, 5, 1.6, 14, 0.95, 155, "Freezes"],
+  [110, 8, 4.5, 1.6, 15, 1, 160, "Shields allies"],
+  [80, 24, 1, 2.2, 9, 0.8, 140, "Teleports"],
+  [84, 17, 4.2, 1.8, 13, 0.92, 150, "Pulls enemies"],
+  [95, 16, 1.1, 2.4, 10, 0.9, 140, "Rages when hurt"],
+  [72, 10, 4.4, 1.7, 26, 0.95, 165, "Poison cloud"],
+  [380, 34, 1.5, 1.1, 18, 1.6, 340, "Ground stomp"],
+  [120, 15, 3.6, 1.9, 14, 1, 150, "Whistle stun"],
 ];
 const roster = [
   ["PE Coach", "School Nurse", "Principal", "Art Teacher"],
@@ -137,13 +148,21 @@ export const units = [
     ["Tesla Teacher", 18, 20, 76, 17, 1.6, 0.98, 185],
     ["Ride-on Mower", 18, 17, 185, 26, 2.5, 1.25, 180],
     ["Balloon Launcher", 18, 18, 120, 32, 0.85, 1.3, 170],
+    ["Frost Witch", 19, 22, 85, 21, 1.6, 0.95, 140],
+    ["Bubble Monk", 19, 23, 110, 8, 1.6, 1, 160],
+    ["Blink Imp", 19, 24, 85, 24, 2.2, 0.8, 145],
+    ["Stone Giant", 19, 28, 380, 34, 1.1, 1.6, 310],
+    ["Yo-yo Kid", 20, 25, 84, 17, 1.8, 0.92, 150],
+    ["Sugar Rush Kid", 20, 26, 95, 16, 2.4, 0.9, 140],
+    ["Stink Bomber", 20, 27, 72, 10, 1.7, 0.95, 155],
+    ["Hall Monitor", 20, 29, 120, 15, 1.9, 1, 150],
   ].map(([name, f, r, hp, dmg, speed, size, price], i) => {
     let u = unit(name, f, r, hp, dmg, speed, size, i % 4);
     u.cost = price;
     return u;
   }),
 ];
-export const newUnits = units.length - 8;
+export const newUnits = 67;
 const keep = unit("Keep", 15, 13, 550, 16, 0, 1.5);
 export const orders = [
   "Advance",
@@ -179,6 +198,36 @@ export const maps = [
   "Red Centre",
   "Staffroom",
   "Twin Castles",
+  "Frozen Lake",
+  "Lava Crater",
+  "Muddy Oval",
+  "Cliffside Bridge",
+  "Thunder Plains",
+  "Jungle Ruins",
+  "Moon Base",
+];
+export const newMaps = 15;
+// Hazard zones are [x, z, radius, kind]. Maps 0–14 have none.
+const worlds = [
+  {
+    zones: [[0, 0, 4.3, "ice"], [-7, -4.5, 1.6, "ice"], [7, 4.5, 1.6, "ice"]],
+    blocks: [[-2.6, -5.8, 0.7], [2.6, 5.8, 0.7]],
+  },
+  {
+    zones: [[0, -4.3, 1.7, "lava"], [0, 4.3, 1.7, "lava"], [-5.5, 0.6, 1.15, "lava"], [5.5, -0.6, 1.15, "lava"]],
+    blocks: [[0, 0, 0.9]],
+  },
+  {
+    zones: [[-2.5, -3, 1.9, "mud"], [2.5, 3, 1.9, "mud"], [0, 0, 1.5, "mud"], [-7, 4, 1.4, "mud"], [7, -4, 1.4, "mud"]],
+    blocks: [],
+  },
+  { zones: [[0, -5.3, 2.3, "pit"], [0, 5.3, 2.3, "pit"]], blocks: [], wind: true },
+  { zones: [], blocks: [[-2, -4, 0.8], [2, 4, 0.8], [0, 0, 0.6]], storm: true },
+  {
+    zones: [[-3, 4.6, 1.5, "mud"], [3, -4.6, 1.5, "mud"]],
+    blocks: [[-1.8, -1.6, 0.6], [1.8, 1.6, 0.6], [-1.8, 3, 0.6], [1.8, -3, 0.6], [0, -6, 0.75], [0, 6, 0.75]],
+  },
+  { zones: [], blocks: [[-2.5, -2.2, 0.9], [2.5, 2.2, 0.9]], moon: true },
 ];
 export const modes = ["Skirmish", "League", "Siege", "Conquest"];
 export const traits = ["No upgrade", "Research", "Fortify", "Supply"];
@@ -223,6 +272,18 @@ export function custom(c) {
   return u;
 }
 export function terrain(id) {
+  if (id >= newMaps) {
+    let w = worlds[id - newMaps];
+    return {
+      river: false,
+      lanes: [-5, 0, 5],
+      blocks: w.blocks.map(([x, z, r]) => ({ x, z, r })),
+      zones: w.zones.map(([x, z, r, k]) => ({ x, z, r, k })),
+      storm: !!w.storm,
+      wind: !!w.wind,
+      moon: !!w.moon,
+    };
+  }
   const blocks = [],
     river = [2, 4, 6, 8, 14].includes(id);
   let lanes = id === 14 ? [0] : id === 6 ? [-5, 5] : [-5, 0, 5];
@@ -235,10 +296,10 @@ export function terrain(id) {
           r: id === 1 || id === 10 ? 1.02 : 0.72,
         });
   }
-  return { river, lanes, blocks };
+  return { river, lanes, blocks, zones: [] };
 }
 export function elevation(id, x, z) {
-  return [0, 3, 5, 12].includes(id)
+  return [0, 3, 5, 12, 20].includes(id)
     ? Math.max(
         0,
         1.25 - Math.abs(Math.abs(x) - 6) * 0.28 - Math.abs(z - 3) * 0.17,
@@ -348,7 +409,7 @@ export function advance(s, armies, winner) {
           .map((t, i) => ({ t, i }))
           .filter((a) => a.t !== (winner < 0 ? s.round % 2 : winner));
     n.target = pool[(s.round * 7) % pool.length].i;
-    n.map = n.target % maps.length;
+    n.map = n.target % newMaps;
   }
   return n;
 }
@@ -358,7 +419,9 @@ export function battle(s, armies, capture = true) {
   let seed = 9931 + s.round * 397 + s.map * 31;
   const rand = () =>
     (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-  const { river, lanes, blocks } = terrain(s.map),
+  const { river, lanes, blocks, zones, storm, wind, moon } = terrain(s.map),
+    clouds = [],
+    strikes = [],
     all = [],
     frames = [],
     events = [],
@@ -409,6 +472,7 @@ export function battle(s, armies, capture = true) {
   }
   function harm(b, a, d, push = 0, from = a) {
     if (b.hp <= 0) return;
+    if (moon) push *= 1.5;
     let dealt = Math.max(
       1,
       Math.round(
@@ -418,6 +482,15 @@ export function battle(s, armies, capture = true) {
           (b.r === 1 ? 0.84 : 1),
       ),
     );
+    if (b.shield > 0) {
+      let soak = Math.min(b.shield, dealt);
+      b.shield -= soak;
+      dealt -= soak;
+      if (!dealt) {
+        b.hit = tick;
+        return;
+      }
+    }
     a.damage += Math.min(dealt, b.hp);
     b.hp = Math.max(0, b.hp - dealt);
     b.hit = tick;
@@ -426,7 +499,7 @@ export function battle(s, armies, capture = true) {
       b.vx += (push * (b.x - from.x)) / length / b.size;
       b.vz += (push * (b.z - from.z)) / length / b.size;
       if (capture && push > 0.3)
-        b.vy = Math.min(0.55, Math.max(b.vy, (push * 0.3) / b.size));
+        b.vy = Math.min(moon ? 0.8 : 0.55, Math.max(b.vy, (push * 0.3) / b.size));
     }
     if (!b.hp) {
       a.kills++;
@@ -436,6 +509,22 @@ export function battle(s, armies, capture = true) {
     }
   }
   const near = (list, c, r2) => list.filter((v) => v.hp > 0 && sq(v, c) < r2);
+  // Damage from the map itself. Killer -1 means a fall, -2 means nature.
+  function burn(b, d, cause = -2) {
+    if (b.hp <= 0) return;
+    b.hp = Math.max(0, b.hp - d);
+    b.hit = tick;
+    if (!b.hp) {
+      b.dead = tick;
+      events.push([tick, cause, b.id]);
+      fallen++;
+    }
+  }
+  const zoneAt = (a) => zones.find((o) => sq(a, o) < o.r * o.r);
+  const footing = (a) => {
+    let o = zoneAt(a);
+    return o?.k === "mud" ? 0.5 : o?.k === "ice" ? 1.15 : 1;
+  };
   function special(a, b, enemies, range) {
     if (a.r === 17) {
       if (a.rush > tick) {
@@ -479,6 +568,27 @@ export function battle(s, armies, capture = true) {
       for (let v of near(enemies, a, 6.5)) harm(v, a, a.dmg, 1.7);
       a.hp = 0;
       a.dead = tick;
+    } else if (a.r === 22) {
+      flash(a, b, 14, 4);
+      harm(b, a, a.dmg + Math.floor(rand() * 3), 0.1);
+      b.slow = tick + 45;
+    } else if (a.r === 25) {
+      flash(a, b, 17, 5);
+      harm(b, a, a.dmg + Math.floor(rand() * 3), 0);
+      if (b.speed && b.hp > 0) {
+        let len = Math.sqrt(sq(a, b)) || 1;
+        b.vx += ((a.x - b.x) / len) * 0.75 / b.size;
+        b.vz += ((a.z - b.z) / len) * 0.75 / b.size;
+      }
+    } else if (a.r === 26) {
+      harm(b, a, Math.round((a.dmg + Math.floor(rand() * 4)) * (a.rage ? 1.6 : 1)), 0.2);
+      if (a.rage) a.next = tick + (a.cd >> 1);
+    } else if (a.r === 27) {
+      clouds.push([tick + 60, b.x, b.z, a]);
+      flash(a, b, 19, 5);
+      flash(b, b, 24, 65);
+    } else if (a.r === 28) {
+      harm(b, a, a.dmg + Math.floor(rand() * 5), 0.6);
     } else harm(b, a, a.dmg + Math.floor(rand() * 4), 0.16);
   }
   const fix2 = (v) => Math.round(v * 100) / 100;
@@ -494,7 +604,11 @@ export function battle(s, armies, capture = true) {
           a.strike ?? -10,
           fix2(a.face),
           fix2(a.y),
-          a.jump ? 1 : a.rush > tick ? 2 : 0,
+          (a.jump ? 1 : a.rush > tick ? 2 : 0) |
+            (a.rage ? 4 : 0) |
+            (a.stun > tick ? 8 : 0) |
+            (a.slow > tick ? 16 : 0) |
+            (a.shield > 0 ? 32 : 0),
         ]),
       );
   }
@@ -502,6 +616,33 @@ export function battle(s, armies, capture = true) {
   for (tick = 1; tick <= 600; tick++) {
     let teams = [[], []];
     for (let a of all) if (a.hp > 0) teams[a.i].push(a);
+    if (storm) {
+      if (tick % 50 === 40) {
+        let pool = teams[0].concat(teams[1]);
+        if (pool.length) {
+          let v = pool[Math.floor(rand() * pool.length)];
+          strikes.push([tick + 12, v.x, v.z]);
+          flash(v, v, 22, 12);
+        }
+      }
+      for (let k = strikes.length; k--; ) {
+        let [at, x, z] = strikes[k];
+        if (at !== tick) continue;
+        strikes.splice(k, 1);
+        let spot = { x, z, i: 0 };
+        flash(spot, spot, 23, 6);
+        for (let v of all)
+          if (v.hp > 0 && sq(v, spot) < 3) {
+            let len = Math.sqrt(sq(v, spot)) || 1;
+            if (v.speed) {
+              v.vx += ((v.x - x) / len) * 0.6;
+              v.vz += ((v.z - z) / len) * 0.6;
+              if (capture) v.vy = 0.45;
+            }
+            burn(v, 35);
+          }
+      }
+    }
     for (let i of [0, 1]) {
       let army = armies[i];
       if (army.at * 10 === tick) {
@@ -528,6 +669,13 @@ export function battle(s, armies, capture = true) {
         flash(spot, spot, 7, 6);
         for (let v of near(teams[1 - i], spot, 4))
           harm(v, a, a.dmg, 0.95, spot);
+      }
+      for (let k = clouds.length; k--; ) {
+        let [until, x, z, a] = clouds[k];
+        if (a.i !== i) continue;
+        if (tick >= until) clouds.splice(k, 1);
+        else if (tick % 5 === 0)
+          for (let v of near(teams[1 - i], { x, z }, 2.6)) harm(v, a, 4, 0, { x, z });
       }
       let guards = teams[i].filter((a) => a.r === 14);
       for (let a of teams[i])
@@ -563,6 +711,11 @@ export function battle(s, armies, capture = true) {
         }
         continue;
       }
+      if (a.stun > tick) continue;
+      if (a.r === 26 && !a.rage && a.hp < a.max * 0.5) {
+        a.rage = true;
+        flash(a, a, 18, 8);
+      }
       if (!a.dmg) continue;
       let b = null,
         rank = Infinity,
@@ -581,7 +734,7 @@ export function battle(s, armies, capture = true) {
           }
       if (!b && a.r !== 10)
         for (let v of enemies) {
-          if (!v.hp) continue;
+          if (!v.hp || v.hide > tick) continue;
           let d = sq(a, v),
             r =
               d *
@@ -616,6 +769,57 @@ export function battle(s, armies, capture = true) {
           a.face = Math.atan2(x1 - a.x, z1 - a.z);
           a.dir = x1 > a.x ? 1 : -1;
           continue;
+        }
+      }
+      if (a.r === 24 && tick >= a.skill && !waiting) {
+        // pick the frailest enemy in range, then vanish briefly after the stab
+        let mark = b;
+        for (let v of enemies)
+          if (v.hp > 0 && sq(a, v) < 81 && v.hp < mark.hp) mark = v;
+        b = mark;
+        let gap = Math.sqrt(sq(a, b));
+        if (gap > 2.2 && gap < 9) {
+          a.hide = tick + 12;
+          flash(a, a, 16, 5);
+          a.x = fix(clamp(b.x + ((b.x - a.x) / gap) * 0.8, 14.6));
+          a.z = fix(clamp(b.z + ((b.z - a.z) / gap) * 0.8, 7.6));
+          a.face = Math.atan2(b.x - a.x, b.z - a.z);
+          a.skill = tick + 60;
+          a.next = tick + a.cd;
+          a.strike = tick;
+          flash(a, a, 16, 5);
+          harm(b, a, Math.round(a.dmg * 1.6), 0.5);
+        }
+      }
+      if (a.r === 23 && tick >= a.skill) {
+        let need = teams[a.i]
+          .filter((v) => v.hp > 0 && v !== a && !(v.shield > 0) && sq(a, v) < 20 && v.dmg)
+          .sort((p, q) => p.hp / p.max - q.hp / q.max || p.id - q.id)
+          .slice(0, 3);
+        for (let v of need) {
+          v.shield = 60;
+          flash(a, v, 15, 5);
+        }
+        if (need.length) a.skill = tick + 60;
+      }
+      if (a.r === 28 && tick >= a.skill) {
+        let hits = near(enemies, a, 7);
+        if (hits.length) {
+          a.skill = tick + 50;
+          a.strike = tick;
+          flash(a, a, 20, 7);
+          for (let v of hits) {
+            harm(v, a, Math.round(a.dmg * 0.8), 1.4);
+            v.stun = tick + 10;
+          }
+        }
+      }
+      if (a.r === 29 && tick >= a.skill) {
+        let hits = near(enemies, a, 13);
+        if (hits.length >= 2) {
+          a.skill = tick + 70;
+          flash(a, a, 21, 8);
+          for (let v of hits) v.stun = tick + 22;
         }
       }
       if (a.r === 17 && tick >= a.skill && !waiting) {
@@ -685,7 +889,10 @@ export function battle(s, armies, capture = true) {
           a.speed *
           0.1 *
           (effects[a.i] > tick ? 1.55 : 1) *
-          (a.rush > tick ? 2.6 : 1);
+          (a.rush > tick ? 2.6 : 1) *
+          (a.slow > tick ? 0.4 : 1) *
+          (a.rage ? 1.5 : 1) *
+          (zones.length ? footing(a) : 1);
         a.x += (dx / len) * pace;
         a.z += (dz / len) * pace;
       }
@@ -698,11 +905,13 @@ export function battle(s, armies, capture = true) {
         a.y = Math.max(0, a.y + a.vy);
         a.vy = a.y ? a.vy - 0.07 : 0;
       }
+      if (wind && a.speed) a.vz += tick % 240 < 120 ? 0.012 : -0.012;
       let force = Math.abs(a.vx) + Math.abs(a.vz);
       a.x += a.vx;
       a.z += a.vz;
-      a.vx *= 0.55;
-      a.vz *= 0.55;
+      let grip = moon ? 0.72 : zones.length && zoneAt(a)?.k === "ice" ? 0.86 : 0.55;
+      a.vx *= grip;
+      a.vz *= grip;
       for (let b of alive) {
         if (
           a === b ||
@@ -727,6 +936,21 @@ export function battle(s, armies, capture = true) {
           a.x = b.x + (dx / len) * (b.r + 0.29);
           a.z = b.z + (dz / len) * (b.r + 0.29);
         }
+      for (let o of zones) {
+        if (sq(a, o) >= o.r * o.r) continue;
+        if (o.k === "lava" && tick % 5 === 0) burn(a, 5);
+        if (o.k === "pit") {
+          if (force > 0.26) burn(a, a.hp, -1);
+          else {
+            let dx = a.x - o.x,
+              dz = a.z - o.z,
+              len = Math.sqrt(dx * dx + dz * dz) || 1;
+            a.x = o.x + (dx / len) * (o.r + 0.02);
+            a.z = o.z + (dz / len) * (o.r + 0.02);
+          }
+        }
+      }
+      if (!a.hp) continue;
       if (
         river &&
         Math.abs(a.x) < 1 &&

@@ -18,6 +18,8 @@ import {
   custom,
   designs,
   newUnits,
+  newMaps,
+  terrain,
 } from "./engine.js";
 import { draw, ground, orbit, magnify, reset, pick, low } from "./view.js";
 const $ = (id) => document.getElementById(id),
@@ -116,6 +118,14 @@ const glyph = [
   "✺",
   "↯",
   "✸",
+  "❄",
+  "◍",
+  "✧",
+  "⊚",
+  "♨",
+  "☁",
+  "⛰",
+  "♪",
 ];
 // Warband and Science Fair run in the sandbox straight away. Online rooms are
 // validated by the pd-battles function, so flip this once it is redeployed
@@ -128,7 +138,29 @@ const tips = {
   19: "Spins to hit every enemy within reach.",
   20: "Zaps a target, then chains to two more nearby.",
   21: "Sprints in and explodes, launching everything nearby.",
+  22: "Ice bolts slow the target to a crawl for 4.5 s.",
+  23: "Bubbles up to three nearby allies with a 60-point shield.",
+  24: "Teleports behind the frailest enemy, backstabs, then vanishes for a moment.",
+  25: "Yo-yo yanks enemies towards your lines.",
+  26: "Below half health, flies into a sugar rage: faster and harder hitting.",
+  27: "Lobs stink bombs that leave a poison cloud for 6 s.",
+  28: "Stomps the ground, knocking back and stunning everyone nearby.",
+  29: "Blows the whistle to stun two or more nearby enemies.",
 };
+const hazards = {
+  ice: "slippery ice",
+  lava: "lava pools",
+  mud: "slowing mud",
+  pit: "bottomless drops",
+};
+function mapNote(id) {
+  let w = terrain(id),
+    bits = [...new Set((w.zones || []).map((o) => hazards[o.k]))];
+  if (w.wind) bits.push("gusting wind");
+  if (w.storm) bits.push("lightning strikes");
+  if (w.moon) bits.push("low gravity");
+  return bits.length ? "Hazards: " + bits.join(", ") + "." : "";
+}
 const extras = () => room?.solo || liveNew;
 const formations = [
   "Single",
@@ -412,12 +444,18 @@ async function openRoom(code, join = false, turn) {
 function configure(solo) {
   if (!solo && need(() => configure(false))) return;
   let s = settings;
+  if (!solo && !liveNew && s.map >= newMaps) s.map = 0;
   pop(
     solo ? "Solo sandbox" : "Host a battle",
     "<div class=form><label>Mode" +
       select("mode", modes, s.mode, "changeMode(" + solo + ")") +
       "</label><label>Map" +
-      select("map", maps, s.map) +
+      select(
+        "map",
+        solo || liveNew ? maps : maps.slice(0, newMaps),
+        s.map,
+        "changeMode(" + solo + ")",
+      ) +
       "</label><label>Base budget" +
       select(
         "budget",
@@ -430,7 +468,9 @@ function configure(solo) {
       modes[s.mode] +
       "</b><p>" +
       descriptions[s.mode] +
-      "</p></div><p>" +
+      "</p>" +
+      (mapNote(s.map) ? "<p><b>" + maps[s.map] + "</b> · " + mapNote(s.map) + "</p>" : "") +
+      "</div><p>" +
       (solo
         ? "Experiment against a computer opponent. Results stay on this device for this session."
         : "There’s no deployment deadline. You’ll get a code to share.") +
@@ -611,6 +651,8 @@ function planner() {
     maps[s.map] +
     " · " +
     (team ? "Deploy on red →" : "← Deploy on blue") +
+    "</span>" +
+    (mapNote(s.map) ? "<span class=status>" + mapNote(s.map) : "<span hidden>") +
     "</span><span class=status>Drag to place · Right-click to remove</span></div><div class=dock><nav id=nav></nav><div id=cards class=cards></div><div class=action><div><span class=total id=budget></span><small id=count></small></div><p id=detail></p><div class=row>" +
     btn("Auto-fill", "autoFill()") +
     btn("Orders", "ordersBox()") +
@@ -635,7 +677,14 @@ function tabs() {
     ["Custom", 16],
   ];
   if (extras())
-    list.splice(0, 0, ["Warband <sup>new</sup>", 17], ["Science Fair <sup>new</sup>", 18]);
+    list.splice(
+      0,
+      0,
+      ["Mythic <sup>new</sup>", 19],
+      ["Playground <sup>new</sup>", 20],
+      ["Warband", 17],
+      ["Science Fair", 18],
+    );
   $("nav").innerHTML =
     list
       .map(([t, i]) =>
@@ -1304,7 +1353,7 @@ function hud() {
     .map(
       ([, a, b]) =>
         "<div>" +
-        esc(film.all[a]?.name || "Fall") +
+        esc(film.all[a]?.name || (a === -2 ? "Hazard" : "Fall")) +
         " › " +
         esc(film.all[b].name) +
         "</div>",

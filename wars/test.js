@@ -68,3 +68,13 @@ for (let n = newUnits; n < units.length; n++) {
   assert.ok(r.all.filter((a) => a.r >= 16).some((a) => a.damage > 0), units[n].name + " dealt no damage");
 }
 console.log(units.length - newUnits, "new units checked");
+import { newMaps } from "./engine.js";
+// Every hazard map runs to a result with finite frames.
+for (let m = newMaps; m < maps.length; m++) {
+  let st = state(0, m, 3000),
+    list = Array.from({ length: 12 }, (_, j) => [[0, 4, 5, 70, 76, 81][j % 6], 5 + (j % 3), j - 6, 0]);
+  let r = battle(st, [0, 1].map((i) => valid({ list, power: 0, at: 5, perk: 0 }, st, i)));
+  assert.ok(r.frames.flat().every((row) => row.every(Number.isFinite)), maps[m]);
+  assert.ok(r.result.tick > 0, maps[m]);
+}
+console.log(maps.length - newMaps, "hazard maps checked");

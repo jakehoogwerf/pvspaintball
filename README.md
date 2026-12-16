@@ -30,7 +30,24 @@ Eight new units bring six new behaviours:
 
 Replays have a new animation rig. Units face where they are heading, run with arm swing, swing their weapons, get knocked into the air, ragdoll when they fall and stay on the field as bodies. Explosions, lightning, leap slams and charges have their own effects and shake the camera.
 
-The new units are sandbox-only for now. Online rooms are checked by the pd-battles function, so redeploy it with this engine.js, then set `liveNew` to true in wars/main.js. Battles with only the original units simulate exactly as before, so old replays are unaffected.
+### Mythic, Playground and hazard maps
+
+| Unit | Faction | Special power |
+| --- | --- | --- |
+| Frost Witch | Mythic | Ice bolts slow targets for 4.5 s |
+| Bubble Monk | Mythic | Shields up to three nearby allies |
+| Blink Imp | Mythic | Teleports behind the frailest enemy, backstabs, then vanishes briefly |
+| Stone Giant | Mythic | Ground stomp knocks back and stuns |
+| Yo-yo Kid | Playground | Yanks enemies towards your lines |
+| Sugar Rush Kid | Playground | Rages below half health |
+| Stink Bomber | Playground | Leaves poison clouds |
+| Hall Monitor | Playground | Whistle stuns groups of enemies |
+
+Seven new maps change how battles play out: **Frozen Lake** (slippery ice), **Lava Crater** (burning pools), **Muddy Oval** (slowing mud and rain), **Cliffside Bridge** (bottomless drops and gusting wind), **Thunder Plains** (telegraphed lightning strikes), **Jungle Ruins** (pillars, mud and high ground) and **Moon Base** (low gravity sends everything flying). Each has its own sky, lighting, props and weather. The map picker lists each map's hazards.
+
+Every model now has more detail: smoother heads and bodies, rounded limbs, faces with brows and noses, armour, capes, boots, more detailed weapons, mounts and siege engines, and layered trees and rough boulders. Laptop mode swaps in lighter shapes for older machines.
+
+The new units and maps are sandbox-only for now. Online rooms are checked by the pd-battles function, so redeploy it with this engine.js, then set `liveNew` to true in wars/main.js. Battles that use only the original units and maps simulate exactly as before, and Conquest still cycles through the original 15 maps, so old replays and campaigns are unaffected.
 
 ## Simulator development
 
