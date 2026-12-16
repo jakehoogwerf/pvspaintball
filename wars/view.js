@@ -403,7 +403,7 @@ export function ground(
   damageKey = 0;
   lighting = -1;
   scene.children[0].intensity = 1.9;
-  renderer.shadowMap.enabled = quality === 1 && stage === "play";
+  renderer.shadowMap.enabled = quality === 1 && stage !== "home";
   let mood = skies[id];
   document.body.style.background = mood && stage !== "home" ? mood[0] : "";
   sun.color.set(mood && stage !== "home" ? mood[1] : 0xffebc8);
@@ -414,8 +414,8 @@ export function ground(
   side = team;
   mode = game;
   zoom = 1;
-  tilt = stage === "deploy" ? 1.04 : 0.74;
-  pan = 0;
+  tilt = stage === "deploy" ? 0.71 : 0.74;
+  pan = stage === "deploy" ? 0.14 : 0;
   focus = [0, 0];
   land.clear();
   let p = land.put,
@@ -425,12 +425,43 @@ export function ground(
         0x91ce66, 0xafbacc, 0xd5a373, 0x8990af, 0xffdc92, 0xd29068, 0x65b56e,
         0xe4a159, 0x76ae68, 0x875fea, 0xb1b9ce, 0x818898,
       ][id - 22];
+  if (stage === "home") {
+    for (let i of [-1, 1]) {
+      let x = i * 2.02,
+        c = i < 0 ? 0x4acaff : 0xff5069;
+      for (let [y, r, h, tint] of [
+        [-0.72, 1.66, 0.22, c],
+        [-0.42, 1.83, 0.48, 0x172344],
+        [-0.18, 1.86, 0.1, c],
+        [-0.08, 1.84, 0.13, 0x334676],
+        [0, 1.58, 0.04, 0x506591],
+      ])
+        p(tint, x, y, 0, r, h, r, 4);
+      for (let k = 0; k < 24; k++) {
+        const a = (k * Math.PI) / 12;
+        p(
+          k % 3 ? 0x8998be : c,
+          x + 1.7 * Math.sin(a),
+          0.01,
+          1.7 * Math.cos(a),
+          0.16,
+          0.04,
+          0.063,
+          0,
+          0,
+          a,
+        );
+      }
+    }
+    land.flush();
+    return;
+  }
   for (let j = 0; j <= cols; j++)
     for (let k = 0; k <= rows; k++) {
       let x = j * 2 - cols,
         z = k * 2 - rows,
         water = arena.river && x === 0;
-      let y = stage === "deploy" || stage === "home" ? 0 : elevation(id, x, z);
+      let y = elevation(id, x, z);
       p(
         water
           ? id === 4
@@ -460,21 +491,21 @@ export function ground(
   if (stage !== "home") {
     for (let o of arena.blocks) {
       if (wreck.some((e) => e.x === o.x && e.z === o.z)) continue;
-      if (stage === "play" && [23, 24, 25, 30, 32].includes(id)) {
+      if ([23, 24, 25, 30, 32].includes(id)) {
         p(0xebba84, o.x, 0.63, o.z, 1.3, 1.28, 0.45);
         p(0x3e5069, o.x, 1.49, o.z, 1.56, 0.2, 0.56);
         for (let d of [-1, 1])
           p(0x87e3ff, o.x + d * 0.32, 0.89, o.z + 0.24, 0.5, 0.66, 0.08);
         continue;
       }
-      if (stage === "play" && id === 0) {
+      if (id === 0) {
         for (let k of [-1, 1])
           p(0x90552d, o.x + k * 0.46, 0.39, o.z, 0.14, 0.77, 0.17);
         p(0xf7b767, o.x, 0.78, o.z, 1.29, 0.14, 0.74);
         p(0x426783, o.x, 0.96, o.z, 0.57, 0.23, 0.4);
         continue;
       }
-      if (stage === "play" && id === 7) {
+      if (id === 7) {
         for (let k = -1; k <= 1; k++)
           p(0xffd992, o.x, 0.55, o.z + k * 0.53, 0.17, 1.1, 0.41);
         p(0x90552d, o.x, 0.64, o.z, 0.25, 0.2, 1.65);
@@ -535,7 +566,7 @@ export function ground(
           )
         )
           continue;
-        let y = stage === "deploy" ? 0 : elevation(id, x, z);
+        let y = elevation(id, x, z);
         p(shade(g, 0.22, ink), x, y + 0.08, z, 0.07, 0.2, 0.07, 3, 0.2, j);
         p(
           shade(g, 0.12, ink),
@@ -653,17 +684,17 @@ export function ground(
     for (let i of [-1, 1])
       for (let z = -rows; z <= rows; z++)
         for (let x = 4; x <= cols; x++) {
-          let y = 0;
+          let y = surface(i * x, z);
           p(
-            i < 0 ? 0x397ea4 : 0xb85563,
+            i < 0 ? 0x21638b : 0x994158,
             i * x,
-            y + 0.043,
+            (y - 0.12) / 2,
             z,
-            0.965,
-            0.035,
-            0.965,
+            0.995,
+            y + 0.24,
+            0.995,
           );
-          p(i < 0 ? 0x66b5dd : 0xdf898a, i * x, y + 0.07, z, 0.89, 0.025, 0.89);
+          p(i < 0 ? 0x59bdeb : 0xf08080, i * x, y + 0.07, z, 0.89, 0.025, 0.89);
         }
     for (let z = -rows; z <= rows; z++) p(white, 0, 0.18, z, 0.08, 0.08, 0.55);
   }
@@ -1736,10 +1767,19 @@ function fit() {
     renderer.setSize(Math.floor(w * scale), Math.floor(h * scale), false);
   let width =
       (active === "home"
-        ? Math.max(10, (7 * w) / h)
+        ? Math.max(9.8, (6.9 * w) / h)
         : Math.max(
             cols * 2 + 5,
-            ((active === "deploy" ? rows * 2 + 3 : rows * 2 + 5) * w) / h,
+            ((active === "deploy"
+              ? Math.max(
+                  20,
+                  (rows * 2 + 2) * Math.sin(tilt) +
+                    cols * 2 * Math.abs(Math.sin(pan)) * Math.sin(tilt) +
+                    4,
+                )
+              : rows * 2 + 5) *
+              w) /
+              h,
           )) / zoom,
     half = (width * h) / w / 2;
   camera.left = -width / 2;
@@ -1808,9 +1848,23 @@ function flings(film) {
 }
 let shake = 0,
   follow = null;
+// Terrain consists of two-unit tiles centred at even x and odd z.
+function surface(x, z) {
+  // A grid square can straddle four tiles. Clear the tallest one.
+  const left = 2 * Math.floor(x / 2),
+    right = 2 * Math.ceil(x / 2);
+  const back = 2 * Math.floor((z - 1) / 2) + 1,
+    front = 2 * Math.ceil((z - 1) / 2) + 1;
+  return Math.max(
+    elevation(theme, left, back),
+    elevation(theme, right, back),
+    elevation(theme, left, front),
+    elevation(theme, right, front),
+  );
+}
 function idle(list, team, t, ghost) {
   for (let [u, x, z, id] of list)
-    actor({ ...u, id }, x, 0.11, z, {
+    actor({ ...u, id }, x, surface(x, z) + 0.11, z, {
       team,
       yaw: (team ? -1 : 1) * 0.95,
       phase: 0,
@@ -2744,38 +2798,24 @@ export function draw(t, army, film, frame, opts = {}) {
   shake = 0;
   if (active === "home") {
     focus = [0, 0];
-    tilt = 0.32;
-    pan = 0.13;
-    const cast = [
-      [2, 22],
-      [39, 45],
-      [69, 73],
-      [35, 33],
-      [72, 13],
-    ];
+    tilt = 0.29;
+    pan = 0.045 * Math.sin(t * 0.0005);
+    focus[1] = -3.85;
     for (let i of [-1, 1]) {
-      let lead = units[i < 0 ? 2 : 77];
-      actor({ ...lead, id: i }, i * 1.85, 0.07, 1.2, {
-        team: i < 0 ? 0 : 1,
-        yaw: -i * 0.55,
-        pitch: 0.06 * Math.sin(t * 0.003 + i),
-        phase: t * 0.002,
-        swing: Math.max(0, Math.sin(t * 0.003)) ** 3,
-        size: i < 0 ? 1.42 : 2.15,
-        t,
-      });
-      for (let j = 0; j < 4; j++) {
-        let u = units[cast[j + 1][i < 0 ? 0 : 1]];
-        actor({ ...u, id: j * 7 + i }, i * (3 + j * 0.85), 0, -1.1 + j * 0.9, {
+      actor(
+        { ...units[i < 0 ? 2 : 77], id: i },
+        i * 2.02,
+        i < 0 ? 0.04 : 0.08 + 0.12 * Math.sin(t * 0.002),
+        0,
+        {
           team: i < 0 ? 0 : 1,
-          yaw: -i * 0.7,
-          phase: t * 0.009 + j,
-          move: true,
-          swing: Math.max(0, Math.sin(t * 0.004 + j * 1.7)) ** 4,
-          size: 1.24,
+          yaw: -i * 0.53 + 0.09 * Math.sin(t * 0.001),
+          phase: t * 0.002,
+          swing: Math.max(0, Math.sin(t * 0.002 + i)) ** 4,
+          size: i < 0 ? 1.55 : 2.05,
           t,
-        });
-      }
+        },
+      );
     }
   } else if (active === "deploy") {
     for (let { army: a, team } of opts.teams || [{ army, team: side }]) {
@@ -2801,11 +2841,11 @@ export function draw(t, army, film, frame, opts = {}) {
       for (let a = Math.min(x, X); a <= Math.max(x, X); a++)
         for (let b = Math.min(z, Z); b <= Math.max(z, Z); b++)
           if (Math.abs(a) <= cols && Math.abs(b) <= rows)
-            folk.put(gold, a, 0.14, b, 0.93, 0.04, 0.93);
+            folk.put(gold, a, surface(a, b) + 0.14, b, 0.93, 0.04, 0.93);
     }
     if (opts.hover) {
       let [x, z] = opts.hover;
-      folk.put(gold, x, 0.145, z, 0.94, 0.06, 0.94);
+      folk.put(gold, x, surface(x, z) + 0.145, z, 0.94, 0.06, 0.94);
       if (opts.ghost && !opts.taken)
         idle(
           [[opts.ghost, x, z, 999]],
@@ -2819,7 +2859,11 @@ export function draw(t, army, film, frame, opts = {}) {
           folk.put(
             cream,
             x + opts.reach * Math.cos(a),
-            0.45,
+            0.35 +
+              surface(
+                x + opts.reach * Math.cos(a),
+                z + opts.reach * Math.sin(a),
+              ),
             z + opts.reach * Math.sin(a),
             0.064,
             0.064,
@@ -3070,18 +3114,66 @@ export function pick(e) {
     ),
     camera,
   );
-  let pos = new T.Vector3();
-  for (let i = 0; i < 3; i++)
-    ray.ray.intersectPlane(new T.Plane(new T.Vector3(0, 1, 0), -0.1), pos);
-  return [Math.round(pos.x), Math.round(pos.z)];
+  // Intersect the raised cell tops from front to back. A flat ray misses slopes.
+  let pos = new T.Vector3(),
+    plane = new T.Plane(new T.Vector3(0, 1, 0), -0.1);
+  ray.ray.intersectPlane(plane, pos);
+  let base = [Math.round(pos.x), Math.round(pos.z)],
+    best = 0,
+    cell = base;
+  for (let x = base[0] - 3; x <= base[0] + 3; x++)
+    for (let z = base[1] - 3; z <= base[1] + 3; z++) {
+      let y = surface(x, z);
+      if (y <= best) continue;
+      plane.constant = -y - 0.1;
+      ray.ray.intersectPlane(plane, pos);
+      if (Math.abs(pos.x - x) <= 0.5 && Math.abs(pos.z - z) <= 0.5) {
+        cell = [x, z];
+        best = y;
+      }
+    }
+  return cell;
+}
+export function planView(action) {
+  if (action === "reset") {
+    reset();
+    pan = 0.14;
+  }
+  if (action === "top") {
+    reset();
+    tilt = Math.PI / 2 - 0.001;
+  }
+  if (action === "left" || action === "right") {
+    focus = [((action === "left" ? -1 : 1) * (cols + 4)) / 2, 0];
+    zoom = 1.09;
+    tilt = 0.72;
+    pan = 0;
+  }
 }
 export function orbit(dx, dy, shift = false) {
   if (shift) {
-    focus[0] = Math.max(-cols, Math.min(cols, focus[0] - dx * 0.03));
-    focus[1] = Math.max(-rows, Math.min(rows, focus[1] - dy * 0.03));
+    const scale = (camera.right - camera.left) / canvas.clientWidth;
+    dy /= Math.sin(tilt);
+    focus[0] = Math.max(
+      -cols,
+      Math.min(
+        cols,
+        focus[0] - scale * (dx * Math.cos(pan) + dy * Math.sin(pan)),
+      ),
+    );
+    focus[1] = Math.max(
+      -rows,
+      Math.min(
+        rows,
+        focus[1] - scale * (dy * Math.cos(pan) - dx * Math.sin(pan)),
+      ),
+    );
   } else {
     pan += dx * 0.009;
-    tilt = Math.min(1.52, Math.max(0.16, tilt + dy * 0.007));
+    tilt = Math.min(
+      1.52,
+      Math.max(active === "deploy" ? 0.49 : 0.16, tilt + dy * 0.007),
+    );
   }
 }
 export function magnify(f) {
@@ -3090,7 +3182,7 @@ export function magnify(f) {
 export function reset() {
   zoom = 1;
   pan = 0;
-  tilt = active === "deploy" ? 1.04 : 0.74;
+  tilt = active === "deploy" ? 0.71 : 0.74;
   focus = [0, 0];
 }
 // Laptop mode lowers the resolution and swaps the round shapes for lighter ones.
@@ -3104,7 +3196,7 @@ const lite = {
 };
 export function low(v, potato = false) {
   quality = potato ? 0.48 : v ? 0.65 : 1;
-  renderer.shadowMap.enabled = quality === 1 && active === "play";
+  renderer.shadowMap.enabled = quality === 1 && active !== "home";
   for (let b of [land, folk, glass])
     for (let k in lite) b.collection[k].geometry = v ? lite[k] : shapes[k];
 }

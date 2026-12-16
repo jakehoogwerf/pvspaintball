@@ -25,7 +25,16 @@ import {
   newMaps,
   terrain,
 } from "./engine.js";
-import { draw, ground, orbit, magnify, reset, pick, low } from "./view.js";
+import {
+  planView,
+  draw,
+  ground,
+  orbit,
+  magnify,
+  reset,
+  pick,
+  low,
+} from "./view.js";
 const $ = (id) => document.getElementById(id),
   ui = $("ui"),
   modal = $("modal"),
@@ -218,6 +227,7 @@ function go(p) {
   clearTimeout(pollTimer);
   closeBox();
   phase = p;
+  canvas.style.cursor = "";
   document.body.className = p;
   dirty = true;
   drag = hover = null;
@@ -262,12 +272,12 @@ function home() {
     btn("Standings", "ladder()", "plain") +
     btn("How to play", "guide()", "plain") +
     btn(me ? esc(me.name) : "Sign in", "account()") +
-    "</div></header><div class=splash><main><span class=kicker>1V1 &nbsp; / &nbsp; AUTO BATTLER</span><h1><span>Professional</span><em>Destructions</em></h1><p>Plan in secret. Lock in. Watch the chaos later.</p><div class=launch>" +
+    "</div></header><div class=splash><main><span class=kicker>1V1 &nbsp; / &nbsp; TACTICAL AUTO BATTLER</span><h1><span>Professional</span><em>Destructions</em></h1><p>Build your army in secret. Watch the clash unfold.</p><div class=launch>" +
     btn("Host a battle <span>→</span>", "configure(false)", "primary") +
     btn("Join a room", "joinBox()") +
     btn("Solo sandbox", "configure(true)") +
-    btn("My battles &nbsp; · &nbsp; Resume or replay", "rooms()", "quiet") +
-    "</div></main></div><footer><div class=row>" +
+    btn("My battles <small>Resume or replay ↗</small>", "rooms()", "quiet") +
+    "</div></main><div class=matchup><b>Principal</b><strong>VS</strong><b>Blink Imp</b></div></div><footer><div class=row>" +
     btn("School", "school()") +
     btn("Report", "archive()") +
     btn("Unit creator", "creator()") +
@@ -681,7 +691,40 @@ function waitScreen() {
     "</div>";
   poll();
 }
+let navigation = "";
+function cameraPlan(action) {
+  navigation =
+    action === "pan" || action === "orbit"
+      ? navigation === action
+        ? ""
+        : action
+      : "";
+  if (!navigation && !["orbit", "pan"].includes(action))
+    planView(action === "side" ? (team ? "right" : "left") : action);
+  canvas.style.cursor = navigation ? "grab" : "";
+  const hint = document.querySelector(".float .status:last-child");
+  if (hint)
+    hint.textContent = navigation
+      ? "Drag to " + navigation + " · Click again to place"
+      : "Drag to place · Right-click to remove";
+  hover = null;
+  dirty = true;
+  document
+    .querySelectorAll(".views button")
+    .forEach((el, i) =>
+      el.classList.toggle(
+        "active",
+        ["reset", "top", "side", "orbit", "pan"][i] ===
+          (navigation || action) &&
+          (!["orbit", "pan"].includes(action) || !!navigation),
+      ),
+    );
+}
 function planner() {
+  const sideView =
+    document.querySelector(".views .active")?.textContent === "My side";
+  navigation = "";
+  canvas.style.cursor = "";
   const s = room.state,
     side = room.side;
   ui.innerHTML =
@@ -729,7 +772,13 @@ function planner() {
     (mapNote(s.map)
       ? "<span class=status>" + mapNote(s.map)
       : "<span hidden>") +
-    "</span><span class=status>Drag to place · Right-click to remove</span></div><div class=dock><nav id=nav></nav><div id=cards class=cards></div><div class=action><div><span class=total id=budget></span><small id=count></small></div><p id=detail></p><div class=row>" +
+    "</span><span class=status>Drag to place · Right-click to remove</span></div><div class=views><small>View</small>" +
+    btn("3D", "cameraPlan('reset')", "active") +
+    btn("Top", "cameraPlan('top')") +
+    btn("My side", "cameraPlan('side')") +
+    btn("Orbit", "cameraPlan('orbit')") +
+    btn("Pan", "cameraPlan('pan')") +
+    "<small>Scroll to zoom</small></div><div class=dock><nav id=nav></nav><div id=cards class=cards></div><div class=action><div><span class=total id=budget></span><small id=count></small></div><p id=detail></p><div class=row>" +
     btn("Auto-fill", "autoFill()") +
     btn("Orders", "ordersBox()") +
     btn(
@@ -738,8 +787,10 @@ function planner() {
       "primary",
     ) +
     "</div></div></div>";
+  cameraPlan(sideView ? "side" : "reset");
   cards();
 }
+
 function tabs() {
   let list = [
     ["Staff", 0],
@@ -1481,7 +1532,11 @@ function results() {
   seekTo(film.result.tick);
   let a = film.result;
   pop(
-    a.winner < 0 ? "Draw" : esc(room.names[a.winner]) + " wins!",
+    a.winner < 0
+      ? "Draw"
+      : room.names[a.winner] === "You"
+        ? "You win!"
+        : esc(room.names[a.winner]) + " wins!",
     "<p>" +
       esc(a.reason) +
       " · " +
@@ -1634,6 +1689,11 @@ canvas.onpointerdown = (e) => {
   canvas.setPointerCapture(e.pointerId);
   drag = { x: e.clientX, y: e.clientY, right: e.button === 2 };
   if (phase === "deploy") {
+    if (navigation || e.altKey || e.button === 1) {
+      drag.nav = e.shiftKey || navigation === "pan" ? "pan" : "orbit";
+      hover = null;
+      return;
+    }
     if (selecting || e.shiftKey) {
       originCell = pick(e);
       box = [originCell, originCell];
@@ -1646,6 +1706,14 @@ canvas.onpointerdown = (e) => {
 };
 canvas.onpointermove = (e) => {
   if (phase === "deploy") {
+    if (drag?.nav) {
+      orbit(e.clientX - drag.x, e.clientY - drag.y, drag.nav === "pan");
+      drag.x = e.clientX;
+      drag.y = e.clientY;
+      dirty = true;
+      return;
+    }
+    if (navigation) return;
     let pos = pick(e);
     if (originCell) {
       box = [originCell, pos];
@@ -1705,6 +1773,7 @@ canvas.onpointerleave = () => {
 canvas.onwheel = (e) => {
   if (phase === "deploy" || phase === "play") {
     e.preventDefault();
+    hover = null;
     magnify(Math.exp(-e.deltaY * 0.001));
     dirty = true;
   }
@@ -2574,6 +2643,7 @@ function graphics() {
 }
 
 Object.assign(window, {
+  cameraPlan,
   act,
   refreshPrep,
   catalogue,
