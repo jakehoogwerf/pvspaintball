@@ -295,3 +295,492 @@ meter::-webkit-meter-optimum-value {
   bottom: 17%;
   color: #ffda42;
 }
+#ui:has(#studio) {
+  background:
+    radial-gradient(ellipse at 70% 20%, #204357 0, transparent 65%), #071424;
+  padding: clamp(12px, 2vh, 28px) 3vw;
+  color: #e7f3fc;
+}
+#studio {
+  max-width: 1240px;
+  margin: auto;
+  --panel: #10233a;
+  --line: #29415b;
+  --fade: #aac1d4;
+  font-size: 14px;
+}
+#studio button,
+#studio select {
+  font: 700 13px Arial;
+  text-transform: none;
+  letter-spacing: 0;
+  padding: 10px 14px;
+  box-shadow: none;
+  background: #1d3651;
+  border: 1px solid #38516c;
+  transform: none;
+  color: #eef7ff;
+  border-radius: 7px;
+}
+#studio button:hover:enabled,
+#studio button.on {
+  color: #81ffe1;
+  background: #194947;
+  border-color: #5be5c0;
+}
+#studio button:disabled {
+  cursor: default;
+}
+#studio button.primary {
+  background: #ffda43;
+  color: #071526;
+  border-color: #fff48a;
+  font-size: 16px;
+  padding: 13px 28px;
+}
+#studio #status {
+  color: var(--fade);
+  font-size: 14px;
+}
+.room {
+  font-weight: 800;
+  font-size: 19px;
+}
+.room em {
+  letter-spacing: 2px;
+  font-style: normal;
+}
+#studio nav,
+#commit,
+.library,
+.bar,
+.planHead {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+#studio nav {
+  border-bottom: 1px solid #54708c66;
+  margin: 12px 0;
+}
+#studio nav button {
+  padding: 13px 20px;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 3px solid transparent;
+  color: #bdcfe0;
+  font-size: 15px;
+}
+#studio nav button.on {
+  background: none;
+  border-color: var(--mint);
+  color: var(--mint);
+}
+#studio nav span,
+#commit span {
+  margin-left: auto;
+  color: #c3d9e9;
+}
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 348px;
+  gap: 12px;
+}
+#studio .planCard,
+#studio aside,
+.sheet,
+.library {
+  padding: 18px 20px;
+  background: var(--panel);
+  border: 1px solid #2d4760;
+  border-radius: 14px;
+  min-width: 0;
+}
+#studio .planHead {
+  justify-content: space-between;
+}
+#studio h2,
+#studio h3 {
+  font: 800 26px Arial;
+  letter-spacing: -1px;
+  text-shadow: none;
+  margin: 3px 0;
+  text-transform: none;
+}
+#studio h3 {
+  font-size: 20px;
+}
+#studio small {
+  font-size: 11px;
+}
+#studio .bar {
+  margin: 10px 0;
+  gap: 6px;
+}
+#studio .bar button {
+  padding: 8px 12px;
+}
+#studio #preview,
+#studio #spin,
+#studio #try {
+  margin-left: auto;
+}
+#studio #preview,
+#studio #try {
+  color: var(--mint);
+}
+#money {
+  font-size: 13px;
+  color: var(--fade);
+  min-width: 128px;
+  text-align: right;
+}
+#money strong {
+  color: var(--pop);
+  font-size: 24px;
+}
+#money div {
+  background: #28405b;
+  height: 5px;
+  border-radius: 5px;
+  margin-top: 5px;
+}
+#money i {
+  display: block;
+  background: #ffda43;
+  height: 100%;
+  border-radius: 5px;
+}
+#design {
+  background: #0a1b2d;
+  border-radius: 10px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+}
+.direction {
+  text-align: center;
+  padding: 7px;
+  color: #ff9bad;
+  font: bold 11px Arial;
+  text-transform: uppercase;
+  letter-spacing: 3px;
+}
+.direction:last-child {
+  color: #79dfee;
+}
+#board {
+  display: grid;
+  grid-template-columns: repeat(13, 1fr);
+  gap: 4px;
+  user-select: none;
+  touch-action: none;
+}
+#studio #board button {
+  padding: 0;
+  border-radius: 5px;
+  position: relative;
+  background: #172e46;
+  border-color: #28445d;
+  aspect-ratio: 1.18;
+  display: grid;
+  place-items: center;
+  cursor: crosshair;
+}
+#studio #board button:nth-child(2n) {
+  background: #1b344f;
+}
+#studio #board button:empty:before {
+  content: "+";
+  color: #41607a;
+  font: 16px Arial;
+}
+#studio #board button:hover,
+#studio #board button.ghost {
+  border-color: #94ffe3;
+  background: #265259;
+}
+#studio #board button.filled {
+  background: #126260;
+  color: var(--mint);
+  border-color: #47bcb1;
+}
+#studio #board button:is(.type3, .type4, .type14) {
+  background: #733744;
+  color: #ffb1a3;
+  border-color: #de746a;
+}
+#studio #board button:is(.type6, .type8, .type13) {
+  background: #453675;
+  color: #d6c4ff;
+  border-color: #a68de4;
+}
+#studio #board button.plus {
+  box-shadow: inset 0 0 0 2px #ffda43;
+}
+#studio #board button.picked {
+  outline: 3px solid white;
+}
+#board button i {
+  position: absolute;
+  right: 3px;
+  top: 2px;
+  font: 8px Arial;
+  pointer-events: none;
+}
+#studio svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+#studio #board svg {
+  width: 60%;
+  height: 65%;
+  position: absolute;
+}
+#palette small {
+  display: block;
+  margin: 14px 0 7px;
+  color: #a9c2d7;
+}
+#palette div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+#studio #palette button {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 7px;
+  padding: 9px 8px;
+}
+#palette i {
+  margin-left: auto;
+  font-style: normal;
+  color: var(--pop);
+}
+#info {
+  background: #081b30;
+  padding: 12px;
+  border-radius: 9px;
+  margin-top: 14px;
+}
+#info b {
+  font-size: 12px;
+  color: var(--mint);
+}
+#info p,
+#hint {
+  font-size: 13px;
+  color: #b4c9db;
+  margin: 5px 0 0;
+}
+#studio .library {
+  grid-column: 1/-1;
+  padding: 11px 17px;
+}
+#studio label {
+  color: var(--fade);
+  font-size: 11px;
+}
+#studio .library select {
+  margin: 0 10px;
+}
+#commit {
+  padding: 14px 0;
+  gap: 20px;
+}
+#commit span {
+  margin: 0 auto 0 2px;
+}
+#studio .sheet {
+  padding: 28px;
+  max-width: 850px;
+  margin: 20px auto;
+}
+.sheet .pair {
+  display: flex;
+  align-items: end;
+  gap: 16px;
+  margin: 18px 0;
+}
+.sheet label {
+  flex: 1;
+}
+.sheet select {
+  display: block;
+  width: 100%;
+  margin: 6px 0 0;
+}
+.sheet .stats {
+  padding: 18px;
+  background: #081b30;
+  margin: 16px 0;
+  border-radius: 10px;
+}
+.sheet p {
+  margin: 10px 0;
+}
+.sheet .slots {
+  gap: 18px;
+  margin: 16px 0;
+}
+#studio .sheet select {
+  font-size: 15px;
+  padding: 13px;
+}
+#studio .sheet span {
+  font-size: 14px;
+  margin-top: 8px;
+  display: block;
+}
+#studio details {
+  padding: 0;
+  background: none;
+}
+#studio summary {
+  color: var(--mint);
+  font-weight: bold;
+}
+#plan input {
+  width: 100%;
+  padding: 4px;
+}
+@media (max-height: 810px) and (min-width: 961px) {
+  #studio {
+    max-width: 1150px;
+  }
+  #studio nav {
+    margin: 6px 0 10px;
+  }
+  #studio .planCard,
+  #studio aside {
+    padding: 12px 16px;
+  }
+  #studio #board button {
+    aspect-ratio: 1.36;
+  }
+  #studio #palette button {
+    padding: 6px;
+  }
+  #studio #palette small {
+    margin: 10px 0 6px;
+  }
+  #studio .bar {
+    margin: 7px 0;
+  }
+  #studio .library {
+    padding: 7px 14px;
+  }
+  #commit {
+    padding: 9px 0;
+  }
+}
+@media (max-width: 1050px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr) 305px;
+  }
+  #studio .planCard,
+  #studio aside {
+    padding: 12px;
+  }
+  #studio #palette button {
+    font-size: 12px;
+    padding: 6px;
+  }
+  #studio nav span {
+    display: none;
+  }
+  #studio .bar button {
+    padding: 8px;
+  }
+}
+@media (max-width: 850px) {
+  .workspace {
+    grid-template-columns: 1fr;
+  }
+  #studio .sheet .slots {
+    grid-template-columns: 1fr 1fr;
+  }
+  #studio nav button {
+    padding: 10px;
+  }
+  #studio .library label {
+    display: block;
+  }
+}
+#studio #ruleset .slots {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+#studio .sheet select {
+  padding: 10px;
+}
+#studio .sheet {
+  margin: 10px auto;
+  padding: 20px 24px;
+}
+#studio .sheet .pair {
+  margin: 12px 0;
+}
+#studio #commit {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  background: #09192cf5;
+  padding: 10px 14px;
+  border-radius: 12px;
+  margin-top: 8px;
+}
+#studio #board button.filled {
+  background: #126260;
+}
+#studio #board button.filled:hover {
+  border-color: white;
+}
+#studio #plan canvas {
+  max-height: 33vh;
+  object-fit: contain;
+}
+.guide {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 32px;
+}
+.guide h3 {
+  margin: 16px 0;
+  color: var(--mint);
+}
+.keyrow {
+  display: flex;
+  justify-content: space-between;
+  padding: 7px 0;
+  border-bottom: 1px solid #ffffff19;
+  color: #d8e7f9;
+}
+@media (max-height: 800px) {
+  #studio #commit {
+    padding: 6px 12px;
+  }
+  #studio #ruleset .slots {
+    gap: 10px;
+  }
+  #studio nav button {
+    padding: 10px 15px;
+  }
+}
+@media (max-width: 800px) {
+  #studio #ruleset .slots {
+    grid-template-columns: 1fr 1fr;
+  }
+  .guide {
+    grid-template-columns: 1fr;
+  }
+}

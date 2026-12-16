@@ -11,7 +11,7 @@ import {
   s,
   world,
 } from "./scene";
-export const price = [3, 2, 5, 6, 2, 4, 3, 1, 2, 5, 2, 0];
+export const price = [3, 2, 5, 6, 2, 4, 3, 1, 2, 5, 2, 0, 0, 3, 4, 4];
 export function structure(parent, b, c, map = 0) {
   let o = group(parent),
     h = b.h,
@@ -58,6 +58,26 @@ export function structure(parent, b, c, map = 0) {
     d(navy, 0, h / 2, 0, 2.3, h, 2);
     d(c, 0, h, 0, 2.35, 0.05, 2);
     d(white, 0, h + 0.025, 0.9, 2.33, 0.03, 0.08);
+    return o;
+  }
+  if (t === 15) {
+    d(navy, 0, 2.17, 0, 2.3, 0.18, 2);
+    d(c, 0, 2.355, 0, 2.3, 0.19, 2);
+    for (let x of [-1, 1])
+      for (let z of [-0.9, 0.9]) d(navy, x, 1.05, z, 0.13, 2.1, 0.13);
+    return o;
+  }
+  if (t === 14) {
+    d(navy, 0, 0.12, 0, 2.3, 0.24, 2);
+    d(c, 0, 0.39, 0, 0.68, 0.38, 0.68, true);
+    d(yellow, 0, 0.62, 0, 0.22, 0.22, 0.22, true);
+    return o;
+  }
+  if (t === 13) {
+    d(navy, 0, 0.07, 0, 2.3, 0.14, 2);
+    for (let z of [-0.45, 0.18])
+      for (let j of [-1, 1])
+        d(0x62ffba, j * 0.38, 0.16, z, 0.98, 0.04, 0.19).rotation.y = -j * 0.59;
     return o;
   }
   if (t === 12) c = yellow;

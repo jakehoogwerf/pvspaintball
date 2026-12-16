@@ -113,3 +113,69 @@ assert.equal(g.b.at(-1).hp, 0);
 console.log(
   "All 12 paint kits, hit zones, map limits, bhop speed, extra modes and foam lifetime passed",
 );
+import { cells, position, mirror, reflect, rotate, preset } from "./plans.js";
+import { packet, applyPacket } from "./sync.js";
+assert.equal(new Set(cells).size, 65);
+for (const n of cells) {
+  let a = position(n),
+    b = position(mirror(n));
+  assert.equal(a.x + b.x, 0);
+  assert.equal(mirror(mirror(n)), n);
+  if (n < 36)
+    assert.deepEqual(a, {
+      x: ((n % 9) - 4) * 3,
+      z: 27 + Math.floor(n / 9) * 2.25,
+    });
+}
+for (let n of [1, 24, 47, 66, 85, 141]) {
+  assert.equal(reflect(reflect(n)), n);
+  assert.equal(rotate(rotate(rotate(rotate(n)))), n);
+}
+g = start(
+  [
+    { k: 2, base: preset("Fast lane") },
+    { k: 3, base: preset("Ambush") },
+  ],
+  0,
+  "sync",
+);
+g.map = 0;
+layout(g);
+let guest = structuredClone(g);
+for (let i = 0; i < 400; i++) {
+  tick(g, [{ fire: true, cover: i === 0 }, { fire: true }], 0.02);
+  if (i % 6 === 1) {
+    let data = JSON.parse(JSON.stringify(packet(g, guest.painted)));
+    assert.ok(applyPacket(guest, data));
+    assert.equal(guest.paint.length, g.paint.length);
+    assert.equal(guest.b.length, g.b.length);
+    assert.equal(guest.p[0].shots, g.p[0].shots);
+    assert.equal(
+      guest.b.filter((b) => b.hp > 0).length,
+      g.b.filter((b) => b.hp > 0).length,
+    );
+  }
+}
+assert.equal(applyPacket(guest, { id: "other" }), false);
+console.log(
+  "65 cells, reflections and multiplayer updates passed. Full and incremental bytes:",
+  JSON.stringify(g).length,
+  JSON.stringify(packet(g, guest.painted)).length,
+);
+for (let k of [13, 14, 15]) {
+  const g = start(
+    [
+      { k: 0, base: { 36: k } },
+      { k: 0, base: {} },
+    ],
+    0,
+    "support",
+  );
+  let b = g.b[0],
+    p = g.p[k === 14 ? 1 : 0];
+  Object.assign(p, { x: b.x, z: b.z });
+  tick(g, [{}, {}], 0.02);
+  if (k === 13) assert.ok(p.boost > 0);
+  if (k === 14) assert.ok(p.scanned > 0);
+  if (k === 15) assert.ok(b.bottom > eye(p) && p.y === 0);
+}

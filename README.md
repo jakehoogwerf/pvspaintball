@@ -8,9 +8,9 @@ A muted-by-default first-person schoolyard paintball duel for two laptops. Use c
 
 1. Each teacher selects **Sign in**, creates a nickname and saves their private recovery key. That key is the account password. Nicknames can repeat. Sign out on shared devices.
 2. One teacher hosts. The other selects **Join a room** and enters the eight-character room code. Rooms last 48 hours.
-3. The host picks one of eight themed arenas and a mode. Choose a class and place pieces. The top row is closest to midfield. Drag to place pieces. Right click to remove them. Use Rotate before placement, Reinforce for extra durability or Save and Load for three browser-local presets. Test starts a private walkthrough. Press B to return to planning. **Lock in** saves your layout and reveals it to the other client once both players commit.
+3. The host picks one of eight themed arenas and a mode. Choose a class and place pieces. The top row is closest to midfield. Drag to place pieces. Right click to remove them. Use R before placement or Rotate on an existing piece, Reinforce for extra durability or Save and Load for three browser-local presets. Test starts a private walkthrough. Press B to return to planning. **Lock in** saves your layout and reveals it to the other client once both players commit.
 4. Keep both tabs visible for the round (three minutes by default). Press **P** on both laptops to pause. Press **P** again to continue. Use **Reconnect** on the same browser to restore a local checkpoint. The host must return for play to continue.
-5. Finish duels to grow your budget from 36 to 60 credits and unlock four extra classes. The first win unlocks a gold cap. Practice is unranked and lets you try everything. Standings count wins across rooms over the past 48 hours.
+5. Finish duels to grow your budget from 48 to 72 credits and unlock four extra classes. The first win unlocks a gold cap. Practice is unranked and lets you try everything. Standings count wins across rooms over the past 48 hours.
 
 ## Controls
 
@@ -56,3 +56,13 @@ Use Match settings in the planner to choose duration, gravity, speed, health, re
 | Z | Hold for Longshot zoom |
 
 Open Settings for control swaps, field of view, sensitivity and fullscreen. Laptop graphics is the default. Paint hits register on the host, with separate head, body and leg zones. The default Splatter takes around six to ten direct hits depending on the class and hit zone. A crouch or slide lowers the entire hit profile.
+
+## 4.0 • Base planner and performance
+
+Use Base for building, Loadout for the teacher and paint kit, and Match for the arena and rules. Both players should refresh the game before hosting or joining.
+
+The 13 × 5 grid retains the original 36 locations. Drag to place, right-click to erase and select Mirror for symmetrical strokes. Move swaps a pair of cells. Upgrade toggles reinforcement. Ctrl+Z and Ctrl+Y undo and redo. Fortress, Fast lane and Ambush are editable starters. Presets stay on this device. Locking in saves the layout to your profile. Use 3D view for inspection or Test base to walk through a private copy, then press B to return.
+
+Speed pads accelerate their owner, sensors reveal a nearby opponent, and canopies provide raised cover with space beneath. A gold border marks reinforced pieces.
+
+Laptop mode limits the resolution of the 3D scene while keeping menus and text at screen resolution. Match traffic uses compact updates with periodic full snapshots. The browsers attempt a direct WebRTC data channel via room signalling without third-party ICE servers. If school network rules prevent a direct connection, both browsers continue using Supabase. Direct and Relay beside the FPS counter indicate the current connection. The host remains responsible for simulation and scoring.

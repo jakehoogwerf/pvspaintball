@@ -1,3 +1,4 @@
+import { position, heights } from "./plans.js";
 export const classes = [
   ["PE Teacher", 100, 7, "Sprint", "Double speed"],
   ["Art Teacher", 105, 5.6, "Splash", "Wide paint hits"],
@@ -21,6 +22,10 @@ export const tools = [
   "Factory",
   "Cover",
   "Erase",
+  "",
+  "Speed pad",
+  "Sensor",
+  "Canopy",
 ];
 export const modes = [
   "Tag race",
@@ -115,15 +120,16 @@ export function start(l, mode, id) {
       let k = raw % 20,
         rot = Math.floor(raw / 20) % 4,
         up = raw >= 80;
-      if (k >= 11 || n < 0 || n >= 36) continue;
+      if (!heights[k] || !Number.isInteger(+n) || n < 0 || n >= 65) continue;
       g.b.push({
         i,
         k,
         rot,
         up,
-        x: ((n % 9) - 4) * 3 * side(i),
-        z: (27 + Math.floor(n / 9) * 2.25) * side(i),
-        h: [3, 1.1, 3.6, 1.6, 0.12, 0.2, 0.12, 3, 0.18, 1.7, 2][k],
+        x: position(n).x * side(i),
+        z: position(n).z * side(i),
+        h: heights[k],
+        bottom: k === 15 ? 2.08 : 0,
         hp: (k === 0 ? 12 : 6) * (up ? 2 : 1),
         cd: 0,
       });
@@ -136,9 +142,10 @@ export function start(l, mode, id) {
   g.limit = g.opt.minutes * 60;
   return g;
 }
-const solid = (b) => b.hp > 0 && [0, 1, 2, 3, 9, 10, 12].includes(b.k);
+const solid = (b) => b.hp > 0 && [0, 1, 2, 3, 9, 10, 12, 15].includes(b.k);
 const clamp = (v, m) => Math.max(-m, Math.min(m, v));
 function mark(g, i, x, y, z, axis = 0, block = -1) {
+  g.painted = (g.painted || 0) + 1;
   g.paint.push([i, x, y, z, axis, block]);
   if (g.paint.length > 100) g.paint.shift();
 }
@@ -286,6 +293,14 @@ function shoot(g, i, p, q, k, id) {
       x += dz * (p.shots % 2 ? 0.1 : -0.1);
       z -= dx * (p.shots % 2 ? 0.1 : -0.1);
     }
+    const nearby = bounce
+      ? g.b
+      : g.b.filter(
+          (b) =>
+            solid(b) &&
+            Math.abs((b.x - x) * dz - (b.z - z) * dx) <=
+              width(b) * Math.abs(dz) + depth(b) * Math.abs(dx) + 0.01,
+        );
     for (
       let d = 0;
       d < (id === 4 ? 13 : id === 2 ? 23 : id === 11 ? 7 : 108);
@@ -295,7 +310,7 @@ function shoot(g, i, p, q, k, id) {
       z += dz * step;
       y += dy * step;
       if (id === 5 || id === 12) dy -= 0.0018;
-      let b = g.b.find(
+      let b = nearby.find(
         (b) =>
           solid(b) &&
           y >= (b.bottom || 0) &&
@@ -377,6 +392,8 @@ export function tick(g, inputs, dt) {
       k = g.l[i].k,
       stats = classes[k];
     for (let f of [
+      "boost",
+      "scanned",
       "dash",
       "hook",
       "waiting",
@@ -447,7 +464,7 @@ export function tick(g, inputs, dt) {
         1.24 *
         g.opt.speed *
         (p.slide ? 1.85 : p.low ? 0.54 : u.run ? 1.32 : 1) *
-        (p.slow ? 0.45 : k === 0 && p.skill ? 1.65 : 1) *
+        (p.slow ? 0.45 : p.boost ? 1.55 : k === 0 && p.skill ? 1.65 : 1) *
         (1 + p.chain * 0.8)) /
       Math.max(1, Math.hypot(x, z));
     let steer =
@@ -544,6 +561,9 @@ export function tick(g, inputs, dt) {
         hit(g, 1 - i, 12);
         b.cd = b.up ? 0.65 : 1;
       }
+      if (b.k === 14 && b.i !== i && d < (b.up ? 12 : 8)) p.scanned = 1.5;
+      if (b.k === 13 && b.i === i && d < 1.42 && p.y < 0.45)
+        p.boost = b.up ? 4 : 2;
       if (d > 1.95) continue;
       if (u.jump && solid(b) && b.h <= 2.6 && p.y === 0) p.v = 9.7;
       if (b.k === 2 && u.jump && p.y < 0.1) p.v = 12;

@@ -1,3 +1,25 @@
+import { localLink } from "./link";
+const session = crypto.randomUUID();
+let peerSession,
+  link,
+  receivedSeq = 0,
+  pendingGuest = {};
+import { packet, applyPacket } from "./sync.js";
+import { instanceBuildings, scaleForPlay } from "./scene.js";
+let updateBuildings = () => {},
+  peerMatch = "",
+  ackPaint = 0,
+  lastFull = -Infinity,
+  lastHUD = 0,
+  queuedInput = 0,
+  ackInput = 0,
+  historyInput = [];
+function markup(id, html) {
+  const el = $(id);
+  if (el.saved === html) return;
+  el.saved = html;
+  el.innerHTML = html;
+}
 import { layout, arenas, eye } from "./sim.js";
 import { createClient } from "@supabase/supabase-js";
 import { key } from "./key";
@@ -113,6 +135,8 @@ function home() {
   trial = false;
   hero.rotation.y = -0.62;
   setHero(k, hat, cfg.tint || blue);
+  link?.close();
+  link = null;
   if (ch) db.removeChannel(ch);
   ch = null;
   last = 0;
@@ -133,8 +157,8 @@ function home() {
     "<header><b class=badge>✦ &nbsp; WESTSIDE HIGH &nbsp; / &nbsp; PD CUP</b><div class=row>" +
       button("🏆 &nbsp; 48h standings", "board()") +
       button(me ? esc(me.name) : "Sign in", "account()") +
-      "</div></header><main><small>01 &nbsp; / &nbsp; SCHOOLYARD PAINTBALL</small><h1><span>Proffessional</span><em>Destruction</em></h1><p>Two teachers. Three minutes. No more slides.</p>" +
-      button("Host a duel &nbsp; ↗", "online(0)", "primary") +
+      "</div></header><main><small>01 &nbsp; / &nbsp; SCHOOLYARD PAINTBALL</small><h1><span>Proffessional</span><em>Destruction</em></h1><p>Two teachers. One private arena. No more slides.</p>" +
+      button("Host a duel &nbsp; →", "online(0)", "primary") +
       "<br>" +
       button("Join a room &nbsp; →", "online(1)") +
       "<br>" +
@@ -148,9 +172,9 @@ function home() {
           me.streak +
           " streak &nbsp; · &nbsp; Best " +
           me.best
-        : "Guest • Practice available") +
+        : "Sign in for online duels") +
       "</b>" +
-      button("Loadout", "locker()") +
+      button("Locker", "locker()") +
       button("Settings", "prefs()") +
       button("Field guide", "guide()") +
       (me && local.pdRoom
@@ -175,7 +199,7 @@ function panel(title, body) {
 }
 function account() {
   panel(
-    "Staff ID",
+    "Player account",
     me
       ? career() +
           "<p>Signed in as " +
@@ -227,12 +251,28 @@ async function board() {
 function guide() {
   panel(
     "Field guide",
-    "<p>Hold Space to bunny hop. Tap again near landing to gain extra speed. Strafe in midair. Jump against a wall to rebound. Sprint beside a wall for a slower descent. J dashes. H grapples toward cover. Q cycles your three paint options. Hold Z with Longshot to zoom. X takes a green crate. G throws a paint balloon. V builds temporary cover.</p><p>Shift sprints. C crouches. Shift + C slides. Jump near cover to mantle. Drag over the base grid to paint a layout. Right-click to remove. Rotate your view with the dial and zoom with the wheel.</p><p>Host a duel and share your code privately. Build on your half, then lock in. The top row faces midfield. Each completed duel increases your budget up to 60 credits. Damage resets between matches.</p><p>WASD moves. Click the field for mouse look, or drag to look. Arrows aim, F or click fires, Space jumps. E activates your class. R gives 5s protection and 8s boosted paint. Gold pickups heal and boost. 1–4 send taunts. Both press P to pause and again to resume.</p><p>Aiming is fully manual. Press T to toggle precision aiming. Esc releases the cursor. B returns to the lobby during a pause or disconnection.</p><p>" +
-      tools
-        .slice(0, -1)
-        .map((t, i) => "<b>" + t + "</b> " + tips[i])
-        .join(" · ") +
-      "</p>",
+    "<div class=guide><div><h3>Start a duel</h3><p>Sign in and host a room. Share its code with one player. Pick a base, choose your loadout and lock in. The host picks the map and rules.</p><h3>Build</h3><p>Drag to place pieces. Right-click to remove them. Move swaps two cells. Use Mirror to place pairs. Press R to turn new pieces and Ctrl+Z to undo. Test your base and press B to return.</p><h3>Connection</h3><p>Direct uses a local browser link. Relay uses Supabase. Both support two players. For low FPS, choose Laptop in Settings.</p></div><div><h3>Default controls</h3>" +
+      [
+        ["WASD", "Move"],
+        ["Mouse / arrows", "Look"],
+        ["Click / F", "Paint"],
+        ["Space", "Hold to hop"],
+        ["Shift / C", "Sprint / crouch"],
+        ["J / H", "Dash / grapple"],
+        ["Q / X", "Cycle / collect gear"],
+        ["E / R", "Skill / overdrive"],
+        ["G / V", "Balloon / cover"],
+        ["T / Z", "Precision / zoom"],
+        ["P", "Both press to pause"],
+        ["B", "Exit while paused"],
+        ["Esc", "Release mouse"],
+      ]
+        .map(
+          ([key, task]) =>
+            "<div class=keyrow><strong>" + key + "</strong>" + task + "</div>",
+        )
+        .join("") +
+      "</div></div>",
   );
 }
 function online(join) {
@@ -251,9 +291,14 @@ function online(join) {
   );
 }
 function send(payload) {
+  if (link) link.send(payload);
+  else relay(payload);
+}
+function relay(payload) {
   if (ch && linked) ch.send({ type: "broadcast", event: "pd", payload });
 }
 async function connect(code) {
+  resetPlan();
   if (code === "") return note("Enter a room code");
   let data = await api(code ? "join" : "host", { code });
   me = data.me;
@@ -266,16 +311,22 @@ async function connect(code) {
   base = me.base;
   saved = JSON.parse(local.getItem("pd:" + room.topic) || "null");
   round = saved?.round || 0;
+  link = localLink(!idx, relay, receive);
+  receivedSeq = 0;
   ch = db
     .channel("pd-" + room.topic)
-    .on("broadcast", { event: "pd" }, ({ payload }) => receive(payload))
+    .on("broadcast", { event: "pd" }, ({ payload }) =>
+      payload.type === "link" ? link?.signal(payload) : receive(payload),
+    )
     .subscribe((status) => {
       linked = status === "SUBSCRIBED";
+      if (linked) link?.request();
     });
   build();
   if (saved?.g?.limit && saved.g.t < saved.g.limit) enter(saved.g);
 }
 function practice() {
+  resetPlan();
   solo = true;
   idx = 0;
   base = me?.base || JSON.parse(local.pdBase || "{}");
@@ -294,8 +345,66 @@ const tips = [
   "Approach for a boost",
   "6 hits to break",
   "Remove a piece",
+  "",
+  "Cross it for a speed boost.",
+  "Reveals nearby rivals on your radar.",
+  "A raised roof with space to pass underneath.",
 ];
-const icons = ["▦", "▬", "♜", "✹", "✕", "✚", "◉", "▧", "↑", "⚙", "◆", "⌫"];
+import {
+  cells,
+  position,
+  heights,
+  mirror,
+  reflect,
+  rotate,
+  preset,
+  templates,
+} from "./plans";
+let tab = 0,
+  undo = [],
+  redo = [],
+  symmetry = false,
+  action = "Paint",
+  picked = null,
+  show3d = false;
+const paths = [
+  "M3 5H21V19H3Z M3 12H21 M10 5V12 M15 12V19",
+  "M3 9H21V16H3Z M6 16V20 M18 16V20 M7 9L4 15 M14 9L11 15 M21 9L18 15",
+  "M4 4H20L18 10H6Z M9 10L6 21 M15 10L18 21 M8 15H16 M8 18H16",
+  "M6 16H18L20 20H4Z M8 16V9L12 6L16 9V16 M12 10L20 4",
+  "M2 19L5 8L9 16L12 4L15 16L19 8L22 19Z",
+  "M9 3H15V9H21V15H15V21H9V15H3V9H9Z",
+  "M3 19V11A9 9 0 0 1 21 11V19H17V11A5 5 0 0 0 7 11V19Z M10 17L12 14L14 17",
+  "M3 5H8 M12 5H16 M19 5H21V9 M21 13V19H16 M12 19H9 M6 19H3V15 M3 11V7 M10 12H15",
+  "M3 20H21 M6 10L12 4L18 10 M6 16L12 10L18 16",
+  "M3 20V10L9 14V10L15 14V5H20V20Z M6 17H9 M12 17H15",
+  "M3 8L12 3L21 8V17L12 22L3 17Z M3 8L12 13L21 8 M12 13V22",
+  "M4 14L14 4L21 11L12 20H10Z M9 10L16 16 M12 20H21",
+  "",
+  "M12 2L5 13H11L9 22L19 10H13L16 2Z",
+  "M12 11V21 M8 15H16 M7 12A7 7 0 1 1 17 12 M10 9A3 3 0 1 1 14 9",
+  "M3 8L12 3L21 8V10H3Z M5 10V21 M19 10V21",
+];
+function symbol(t) {
+  return (
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' +
+    paths[t] +
+    '"/></svg>'
+  );
+}
+function resetPlan() {
+  tab = 0;
+  undo = [];
+  redo = [];
+  picked = null;
+  show3d = false;
+  action = "Paint";
+  symmetry = false;
+}
+function switchTab(n) {
+  tab = n;
+  build();
+}
 function build() {
   phase = "build";
   g = null;
@@ -303,107 +412,410 @@ function build() {
   keys = {};
   mouse = false;
   document.exitPointerLock?.();
-  lighting(cfg.level, cfg.sunset);
-  arena(false);
-  decorate(0);
-  lobby();
-  let budget = credits();
-  panel(
-    solo ? "Practice" : "Room <em>" + room.code + "</em>",
-    '<div class=row style="gap:30px"><article><small>01 / Your secret base &nbsp; · &nbsp; ' +
-      cost(base) +
-      " / " +
-      budget +
-      ' credits</small><div id=plan></div><div class="row tools" id=edit></div><div class="row tools">' +
-      tools
-        .map((t, i) =>
-          button(
-            icons[i] + " " + t + (i === 11 ? "" : " " + prices[i]),
-            "choose(" + i + ")",
-            i === tool ? "on" : "",
-          ),
-        )
-        .join("") +
-      "</div><p>" +
-      tips[tool] +
-      "</p></article><article><small>02 / Class &nbsp; · &nbsp; " +
-      (me?.games || 0) +
-      ' duels played</small><p><select onchange="pick(+this.value)" ' +
-      (ready ? "disabled" : "") +
-      ">" +
-      classes
-        .map(
-          (c, i) =>
-            "<option value=" +
-            i +
-            (k === i ? " selected" : "") +
-            (locked(i) ? " disabled" : "") +
-            ">" +
-            c[0] +
-            (locked(i) ? " • " + (i - 3) + " duels" : "") +
-            "</option>",
-        )
-        .join("") +
-      "</select> " +
-      button(
-        hat ? "Gold cap" : "Standard",
-        "cap()",
-        "",
-        ready || (!solo && !me?.wins),
-      ) +
-      "</p><b>" +
-      classes[k][1] +
-      " HP · " +
-      classes[k][2] +
-      " speed</b><p>Passive / " +
-      passive[k] +
-      "<br>E / " +
-      classes[k][3] +
-      " — " +
-      classes[k][4] +
-      "<br>R / Overdrive — shield + boosted paint</p><small>03 / Mode &amp; arena</small><p><select " +
-      (idx || ready ? "disabled" : "") +
-      ' onchange="setMode(+this.value)">' +
-      modes
-        .map(
-          (m, i) =>
-            "<option " +
-            (i === mode ? "selected" : "") +
-            " value=" +
-            i +
-            ">" +
-            m +
-            "</option>",
-        )
-        .join("") +
-      "</select> <select " +
-      (idx || ready ? "disabled" : "") +
-      ' onchange="setMap(+this.value)">' +
-      arenas
-        .map(
-          (a, i) =>
-            "<option value=" +
-            i +
-            (i === map ? " selected" : "") +
-            ">" +
-            a +
-            "</option>",
-        )
-        .join("") +
-      " </select></p><p>" +
-      rules[mode] +
-      "</p><div id=arsenal></div><p id=status></p>" +
-      button(
-        solo ? "Start practice →" : ready ? "Locked in" : "Lock in →",
-        "lock()",
-        "primary",
-        ready,
-      ) +
-      "</article></div><small>WASD move · Hold Space to hop · J dash · H grapple · Q cycle · X take · V cover · G balloon · F fire · E skill · R ultimate</small>",
-  );
-  arsenal();
-  editor();
+  const names = ["Base", "Loadout", "Match"];
+  const disabled = ready ? "disabled" : "";
+  const noHost = ready || idx ? "disabled" : "";
+  const select = (label, fn, values, cur, off) =>
+    "<label>" +
+    label +
+    "<select " +
+    off +
+    ' onchange="' +
+    fn +
+    '(+this.value)">' +
+    values
+      .map(
+        (v, i) =>
+          '<option value="' +
+          i +
+          '" ' +
+          (i === cur ? "selected " : "") +
+          (fn === "pick" && locked(i) ? "disabled" : "") +
+          ">" +
+          v +
+          "</option>",
+      )
+      .join("") +
+    "</select></label>";
+  show(`<div id="studio"><header>${back()}<div class=room>${solo ? "Solo practice" : "Room <em>" + esc(room.code) + "</em>"}</div><div id=status></div></header>
+ <nav>${names.map((name, i) => button("0" + (i + 1) + " &nbsp; " + name, "switchTab(" + i + ")", tab === i ? "on" : "")).join("")}<span>${arenas[map]} &nbsp; / &nbsp; ${modes[mode]} &nbsp; / &nbsp; ${opt.minutes} min</span></nav>
+ <div class=workspace ${tab ? "hidden" : ""}>
+ <div class=planCard>
+ <div class=planHead><div><small>Hidden until both lock in</small><h2>Base planner</h2></div><div id=money></div></div>
+ <div class=bar id=brush></div>
+ <div id=design><div class=direction>↑ &nbsp; Midfield &nbsp; ↑</div><div id=board></div><div class=direction>↓ &nbsp; Spawn &nbsp; ↓</div></div>
+ <div id=plan hidden></div>
+ <div id=shortcuts class=bar></div>
+ <div id=hint></div>
+ </div>
+ <aside><div class=planHead><h3>Structures</h3><small>Cost ◆</small></div><div id=palette></div><div id=info></div></aside>
+ <div class=library><label>Start with<select id=starter><option value="">Choose a layout</option>${Object.keys(
+   templates,
+ )
+   .map((t) => "<option>" + t + "</option>")
+   .join("")}</select></label>
+ <label>Device presets<select id=slot>${[1, 2, 3].map((n) => "<option value=" + n + ">Slot " + n + "</option>").join("")}</select></label>
+ <button id=save>Save</button><button id=load>Load</button><button id=clear>Clear</button><button id=try>Test base →</button></div></div>
+ <div class=sheet ${tab === 1 ? "" : "hidden"}><small>Choose your teacher</small><h2>Loadout</h2>
+ <div class=pair>${select(
+   "Class",
+   "pick",
+   classes.map(
+     (a, i) => a[0] + (locked(i) ? " · " + (i - 3) + " duels required" : ""),
+   ),
+   k,
+   disabled,
+ )}
+ ${button(hat ? "Gold cap" : "Standard cap", "cap()", "", ready || (!solo && !me?.wins))}</div>
+ <div class=stats><b>${Math.round(classes[k][1] * opt.health)} HP</b> · ${classes[k][2]} speed · ${passive[k]}<p><strong>E &nbsp; ${classes[k][3]}</strong> &nbsp; ${classes[k][4]}<br><strong>R &nbsp; Overdrive</strong> &nbsp; Shield and boosted paint</p></div>
+ <div id=arsenal></div>${[5, 6].includes(mode) ? "<p>This mode assigns paint gear automatically.</p>" : ""}</div>
+ <div class=sheet ${tab === 2 ? "" : "hidden"}><small>${idx ? "Host controls these settings" : "Choose your rules"}</small><h2>Match</h2>
+ <div class=pair>${select("Mode", "setMode", modes, mode, noHost)}${select("Arena", "setMap", arenas, map, noHost)}</div>
+ <p>${rules[mode]}</p><div id=rulesPanel></div></div>
+ <div id=commit><span>${classes[k][0]} &nbsp; · &nbsp; ${
+   [5, 6].includes(mode)
+     ? "Mode gear"
+     : loadBag(bag, opt)
+         .map((i) => gear[i][0])
+         .join(" / ")
+ }</span>${button(solo ? "Start practice →" : ready ? "Locked in" : "Lock in →", "lock()", "primary", ready)}</div></div>`);
+  if (tab === 0) editor();
+  else arsenal();
   statusLine();
+}
+window.switchTab = switchTab;
+function transact(next, record = true) {
+  if (ready) return false;
+  if (cost(next) > credits() && cost(next) > cost(base)) {
+    note("Not enough credits • remove a piece first");
+    return false;
+  }
+  if (record && JSON.stringify(next) !== JSON.stringify(base)) {
+    undo.push(base);
+    if (undo.length > 60) undo.shift();
+    redo = [];
+  }
+  base = next;
+  if (!me) local.pdBase = JSON.stringify(base);
+  return true;
+}
+function editor() {
+  const board = $("board");
+  let drag = null,
+    hover = null;
+  const categories = [
+    ["Defence", [0, 1, 10, 2, 3, 4]],
+    ["Support", [5, 9, 14, 15]],
+    ["Movement & tricks", [6, 7, 8, 13]],
+  ];
+  $("palette").innerHTML = categories
+    .map(
+      ([name, ids]) =>
+        "<small>" +
+        name +
+        "</small><div>" +
+        ids
+          .map(
+            (t) =>
+              "<button data-item=" +
+              t +
+              ">" +
+              symbol(t) +
+              tools[t] +
+              "<i>" +
+              prices[t] +
+              "</i></button>",
+          )
+          .join("") +
+        "</div>",
+    )
+    .join("");
+  board.innerHTML = cells
+    .map((n) => '<button data-cell="' + n + '"></button>')
+    .join("");
+  const squares = [...board.children];
+  function stats() {
+    $("money").innerHTML =
+      "<strong>" +
+      (credits() - cost(base)) +
+      "</strong> / " +
+      credits() +
+      ' ◆ left<div><i style="width:' +
+      Math.min(100, (100 * cost(base)) / credits()) +
+      '%"></i></div>';
+  }
+  function redraw() {
+    stats();
+    for (let i = 0; i < cells.length; i++) {
+      const n = cells[i],
+        el = squares[i],
+        v = base[n],
+        t = v % 20,
+        full = v !== undefined;
+      el.className =
+        (full ? "filled type" + t : "") +
+        (v >= 80 ? " plus" : "") +
+        (picked === n ? " picked" : "");
+      el.title = el.ariaLabel =
+        String.fromCharCode(65 + (i % 13)) +
+        (1 + Math.floor(i / 13)) +
+        " · " +
+        (full ? tools[t] + (v >= 80 ? " reinforced" : "") : "Empty");
+      if (el.dataset.raw !== String(v)) {
+        el.dataset.raw = v;
+        el.innerHTML = full
+          ? symbol(t) +
+            '<i style="transform:rotate(' +
+            (Math.floor(v / 20) % 4) * 90 +
+            'deg)">▲</i>'
+          : "";
+      }
+    }
+  }
+  function controls() {
+    $("brush").innerHTML =
+      ["Paint", "Move", "Erase", "Upgrade", "Rotate"]
+        .map(
+          (n) =>
+            '<button data-mode="' +
+            n +
+            '" class="' +
+            (action === n ? "on" : "") +
+            '">' +
+            n +
+            "</button>",
+        )
+        .join("") +
+      '<button id=mirror class="' +
+      (symmetry ? "on" : "") +
+      '">Mirror ' +
+      (symmetry ? "on" : "off") +
+      "</button><button id=preview>" +
+      (show3d ? "Edit grid" : "3D view") +
+      "</button>";
+    $("shortcuts").innerHTML =
+      "<button id=undo>↶ Undo</button><button id=redo>↷ Redo</button><button id=spin>R · " +
+      rotation * 90 +
+      '°</button><button id=boost class="' +
+      (upgrade ? "on" : "") +
+      '">Reinforce +2</button>';
+    $("undo").disabled = !undo.length || ready;
+    $("redo").disabled = !redo.length || ready;
+    for (let btn of $("palette").querySelectorAll("button")) {
+      btn.classList.toggle(
+        "on",
+        action === "Paint" && +btn.dataset.item === tool,
+      );
+      btn.onclick = () => {
+        tool = +btn.dataset.item;
+        action = "Paint";
+        picked = null;
+        show3d = false;
+        refresh();
+      };
+    }
+    for (let btn of $("brush").querySelectorAll("[data-mode]"))
+      btn.onclick = () => {
+        action = btn.dataset.mode;
+        picked = null;
+        show3d = false;
+        refresh();
+      };
+    $("info").innerHTML =
+      "<b>" +
+      tools[tool] +
+      " · " +
+      (prices[tool] + (upgrade ? 2 : 0)) +
+      " ◆</b><p>" +
+      tips[tool] +
+      "</p>";
+    $("hint").textContent = ready
+      ? "Locked in. Waiting for the other player."
+      : show3d
+        ? "Orbit with the slider. Scroll over the model to zoom."
+        : {
+            Paint: "Drag to place. Right-click to erase. R rotates new pieces.",
+            Move:
+              picked === null
+                ? "Select a piece, then select its destination."
+                : "Pick a destination. Occupied cells will swap.",
+            Erase: "Drag over pieces to refund their full cost.",
+            Rotate: "Click a placed piece to turn it 90°.",
+            Upgrade:
+              "Click a piece to reinforce it for 2 credits. Click again for a refund.",
+          }[action];
+    $("spin").onclick = () => {
+      rotation = (rotation + 1) % 4;
+      controls();
+    };
+    $("boost").onclick = () => {
+      upgrade = !upgrade;
+      action = "Paint";
+      show3d = false;
+      refresh();
+    };
+    $("mirror").onclick = () => {
+      symmetry = !symmetry;
+      controls();
+    };
+    $("preview").onclick = () => {
+      show3d = !show3d;
+      refresh();
+    };
+    for (let [key, from, to] of [
+      ["undo", undo, redo],
+      ["redo", redo, undo],
+    ])
+      $(key).onclick = () => {
+        if (ready || !from.length) return;
+        to.push(base);
+        transact(from.pop(), false);
+        picked = null;
+        refresh();
+      };
+  }
+  function refresh() {
+    redraw();
+    controls();
+    $("design").hidden = show3d;
+    $("plan").hidden = !show3d;
+    if (show3d) renderPreview();
+  }
+  function act(n) {
+    if (ready || drag.seen.has(n)) return;
+    drag.seen.add(n);
+    if (symmetry && action !== "Move") drag.seen.add(mirror(n));
+    let next = { ...base },
+      mode = drag.erase ? "Erase" : action;
+    if (mode === "Move") {
+      if (picked === null) {
+        if (n in base) picked = n;
+        redraw();
+        controls();
+        return;
+      }
+      let src = picked;
+      picked = null;
+      if (n in base) next[src] = base[n];
+      else delete next[src];
+      next[n] = base[src];
+    } else
+      for (let id of new Set(symmetry ? [n, mirror(n)] : [n])) {
+        if (mode === "Erase") delete next[id];
+        if (mode === "Paint") {
+          let v = tool + 20 * rotation + (upgrade ? 80 : 0);
+          next[id] = id === n ? v : reflect(v);
+        }
+        if (mode === "Rotate" && id in next) next[id] = rotate(next[id]);
+        if (mode === "Upgrade" && id in next)
+          next[id] += next[id] >= 80 ? -80 : 80;
+      }
+    if (transact(next, false)) redraw();
+  }
+  board.oncontextmenu = (e) => e.preventDefault();
+  board.onpointerdown = (e) => {
+    if (ready || drag || e.button === 1) return;
+    let target = e.target.closest("[data-cell]");
+    if (!target) return;
+    board.setPointerCapture(e.pointerId);
+    drag = {
+      old: base,
+      seen: new Set(),
+      erase: e.button === 2,
+      last: cells.indexOf(+target.dataset.cell),
+    };
+    act(+target.dataset.cell);
+  };
+  board.onpointermove = (e) => {
+    let el = document
+      .elementFromPoint(e.clientX, e.clientY)
+      ?.closest("[data-cell]");
+    if (!el) return;
+    let n = +el.dataset.cell;
+    if (drag && (action !== "Move" || drag.erase)) {
+      const to = cells.indexOf(n),
+        from = drag.last ?? to;
+      let dx = (to % 13) - (from % 13),
+        dy = Math.floor(to / 13) - Math.floor(from / 13),
+        steps = Math.max(Math.abs(dx), Math.abs(dy), 1);
+      for (let i = 1; i <= steps; i++)
+        act(
+          cells[
+            from +
+              Math.round((i * dx) / steps) +
+              13 * Math.round((i * dy) / steps)
+          ],
+        );
+      drag.last = to;
+    }
+    if (hover !== n) {
+      for (let a of squares) a.classList.remove("ghost");
+      hover = n;
+      if (!ready && symmetry && action !== "Move")
+        squares[cells.indexOf(mirror(n))].classList.add("ghost");
+    }
+  };
+  board.onpointerleave = () => {
+    hover = null;
+    for (let a of squares) a.classList.remove("ghost");
+  };
+  board.onpointerup =
+    board.onpointercancel =
+    board.onlostpointercapture =
+      () => {
+        if (!drag) return;
+        if (JSON.stringify(base) !== JSON.stringify(drag.old)) {
+          undo.push(drag.old);
+          undo.splice(0, Math.max(0, undo.length - 60));
+          redo = [];
+        }
+        drag = null;
+        controls();
+      };
+  board.onclick = (e) => {
+    if (!e.detail && e.target.dataset.cell) {
+      drag = { old: base, seen: new Set() };
+      act(+e.target.dataset.cell);
+      board.onpointerup();
+    }
+  };
+  $("slot").value = local.pdSlot || 1;
+  $("slot").onchange = (e) => (local.pdSlot = e.target.value);
+  $("save").onclick = () => {
+    local[slot()] = JSON.stringify(base);
+    note("Layout saved to slot " + $("slot").value);
+  };
+  function replace(next) {
+    if (transact(next)) {
+      picked = null;
+      refresh();
+    }
+  }
+  $("load").onclick = () =>
+    local[slot()]
+      ? replace(JSON.parse(local[slot()]))
+      : note("This slot is empty");
+  $("starter").onchange = (e) => {
+    if (e.target.value) replace(preset(e.target.value));
+    e.target.value = "";
+  };
+  $("clear").onclick = () => replace({});
+  if (ready)
+    for (let el of document.querySelectorAll(".library button,.library select"))
+      el.disabled = true;
+  refresh();
+
+  $("try").onclick = () => {
+    if (ready) return;
+    trial = true;
+    let pair = [loadout(), { k: 1, name: "Dummy", base: {} }];
+    if (idx) pair.reverse();
+    pair[0].opt = opt;
+    let state = start(pair, mode, crypto.randomUUID());
+    state.map = map;
+    enter(state);
+    note("Base test • B returns to planning");
+  };
 }
 function locked(i) {
   return !solo && i > 3 + (me?.games || 0);
@@ -420,19 +832,9 @@ function statusLine() {
 }
 function credits() {
   return Math.max(
-    Math.round(Math.min(20, 12 + (me?.games || 0)) * 3 * opt.budget),
+    Math.round(Math.min(24, 16 + (me?.games || 0)) * 3 * opt.budget),
     me ? cost(me.base) : 0,
   );
-}
-function place(n, del = false) {
-  if (ready) return;
-  let candidate = { ...base };
-  if (del || tool === 11) delete candidate[n];
-  else candidate[n] = tool + rotation * 20 + (upgrade ? 80 : 0);
-  if (cost(candidate) > credits() && cost(candidate) > cost(base))
-    return note("Insufficient credits");
-  base = candidate;
-  if (!me) local.pdBase = JSON.stringify(base);
 }
 function loadout() {
   return {
@@ -446,11 +848,30 @@ function loadout() {
   };
 }
 async function lock() {
-  if (locked(k)) return;
+  if (ready || locked(k)) return;
   if (cost(base) > credits()) return note("Reduce your base cost to lock in");
   if (me) {
-    await api("base", base);
-    me.base = base;
+    const savedBase = base;
+    const first = $("commit")?.querySelector("button");
+    if (first) {
+      first.disabled = true;
+      first.textContent = "Saving…";
+    }
+    try {
+      await api("base", savedBase);
+      me.base = savedBase;
+    } finally {
+      if (first) {
+        first.disabled = false;
+        first.textContent = solo ? "Start practice →" : "Lock in →";
+      }
+    }
+    if (
+      phase !== "build" ||
+      savedBase !== base ||
+      (first && !first.isConnected)
+    )
+      return;
   }
   ready = true;
   if (solo)
@@ -479,7 +900,7 @@ Object.assign(window, {
   online,
   connect,
   practice,
-  place,
+
   lock,
   choose: (i) => {
     tool = i;
@@ -512,7 +933,8 @@ Object.assign(window, {
   },
 });
 const alive = () =>
-  solo || (linked && performance.now() - last < 2300 && last > 0);
+  solo ||
+  ((linked || link?.active()) && performance.now() - last < 2300 && last > 0);
 function checkpoint() {
   if (!solo && !trial)
     local.setItem("pd:" + room.topic, JSON.stringify({ round, g }));
@@ -520,6 +942,10 @@ function checkpoint() {
 function receive(m) {
   if (trial) return;
   last = performance.now();
+  if (m.type === "syncPause" && idx && g?.id === m.id) {
+    g.pause = m.pause;
+    return;
+  }
   if (m.type === "echo") {
     latency = Math.round(performance.now() - m.at);
     return;
@@ -530,6 +956,7 @@ function receive(m) {
   }
   if (m.type === "hello") {
     peer = m;
+    if (!idx) peerMatch = "";
     if (!m.opt) return;
     if (
       phase === "build" &&
@@ -560,13 +987,45 @@ function receive(m) {
     )
       enter(start([loadout(), m.l], mode, crypto.randomUUID()));
     statusLine();
+  } else if (
+    m.type === "delta" &&
+    idx &&
+    m.round === round &&
+    g?.id === m.d.id &&
+    phase === "play"
+  ) {
+    if (!applyPacket(g, m.d)) return;
+    stateTime = performance.now();
+    historyInput = historyInput.filter((h) => h.seq > m.ack);
+    if (g.t >= g.limit) finish();
   } else if (m.type === "state" && idx && m.round >= round) {
     round = m.round;
     stateTime = performance.now();
     if (g?.id !== m.g.id) enter(m.g);
-    else if (m.g.t >= g.t || g.t - m.g.t < 2) g = m.g;
+    else if (m.g.t >= g.t) g = m.g;
     if (g.t >= g.limit && phase === "play") finish();
   } else if (m.type === "input" && !idx && g?.id === m.id) {
+    if (m.session !== peerSession) {
+      receivedSeq = 0;
+      peerSession = m.session;
+    }
+    if (m.seq <= receivedSeq) return;
+    receivedSeq = m.seq;
+    peerMatch = m.id;
+    ackPaint = m.paint || 0;
+    for (let key of [
+      "cover",
+      "swap",
+      "balloon",
+      "dash",
+      "hook",
+      "e",
+      "r",
+      "jump",
+      "fire",
+      "say",
+    ])
+      if (m.u[key]) pendingGuest[key] = m.u[key];
     other = m.u;
     g.pause[1] = m.pause;
   }
@@ -587,18 +1046,91 @@ setInterval(() => {
       });
   }
   if (phase === "play" && alive() && !trial) {
-    checkpoint();
+    if (Math.floor(performance.now() / 550) % 3 === 0) checkpoint();
     if (!solo) send({ type: "ping", at: performance.now() });
   }
 }, 550);
+function transmitInput() {
+  if (solo || trial || !idx || !g || phase !== "play") return;
+  let u = input(),
+    seq = ++queuedInput;
+  historyInput.push({ u, seq, at: performance.now() });
+  if (historyInput.length > 6) historyInput.shift();
+  send({
+    type: "input",
+    session,
+    id: g.id,
+    u,
+    pause: paused,
+    paint: g.painted || 0,
+    seq,
+  });
+}
 setInterval(() => {
-  if (solo || trial || !g) return;
-  if (!idx && (phase === "play" || (phase === "done" && alive())))
+  if (
+    solo ||
+    trial ||
+    !g ||
+    idx ||
+    !(phase === "play" || (phase === "done" && alive()))
+  )
+    return;
+  let now = performance.now();
+  if (peerMatch !== g.id || phase === "done" || now - lastFull > 8000) {
+    if (now - lastFull < 480) return;
     send({ type: "state", round, g });
-  if (idx && phase === "play")
-    send({ type: "input", id: g.id, u: input(), pause: paused });
-}, 85);
+    lastFull = now;
+  } else if (!g.pause.every(Boolean) || now - lastFull > 7000)
+    send({ type: "delta", round, d: packet(g, ackPaint), ack: ackInput });
+  else send({ type: "syncPause", id: g.id, pause: g.pause });
+}, 66);
+setInterval(transmitInput, 45);
+function predict(now, stopped) {
+  if (!idx || trial || stopped || !historyInput.length) return g.p[idx];
+  // Replay unacknowledged local motion on a private copy. Scoring stays on the host.
+  const copy = {
+    ...g,
+    p: g.p.map((p) => ({ ...p, bag: [...p.bag] })),
+    b: g.b.map((b) => ({ ...b })),
+    drops: g.drops.map((b) => ({ ...b })),
+    loot: g.loot.map((b) => ({ ...b })),
+    tokens: g.tokens.slice(),
+    paint: [],
+    pools: g.pools.slice(),
+  };
+  let cursor = now - 165;
+  for (let i = 0; i < historyInput.length; i++) {
+    let { at, u } = historyInput[i],
+      end = historyInput[i + 1]?.at || now;
+    cursor = Math.max(cursor, at);
+    while (end > cursor) {
+      let step = Math.min(30, end - cursor);
+      tick(
+        copy,
+        [
+          {},
+          {
+            ...u,
+            fire: false,
+            balloon: false,
+            cover: false,
+            e: false,
+            r: false,
+          },
+        ],
+        step / 1000,
+      );
+      cursor += step;
+    }
+  }
+  return copy.p[idx];
+}
 function enter(state) {
+  peerMatch = "";
+  ackPaint = 0;
+  ackInput = 0;
+  lastFull = -Infinity;
+  historyInput = [];
   g = state;
   opt = g.opt;
   lighting(cfg.level, opt.sky === "Sunset");
@@ -616,6 +1148,7 @@ function enter(state) {
   ready = false;
   peer = {};
   other = {};
+  pendingGuest = {};
   keys = {};
   mouse = false;
   aim = g.p[idx].a;
@@ -625,6 +1158,7 @@ function enter(state) {
   hero.visible = false;
   events = {};
   world.visible = hand.visible = true;
+  scaleForPlay(cfg.level);
   setup();
   extras();
   begin(g);
@@ -685,6 +1219,11 @@ window.again = () => {
 let objects, foe, clone, marks, pickups, flash, foeFlash;
 function setup() {
   resetFX();
+  for (let o of world.children)
+    if (o.isInstancedMesh) {
+      o.dispose();
+      o.material.dispose();
+    }
   world.clear();
   let color = (i) => (i === 2 ? 0xffaa36 : g.l[i].color || [blue, pink][i]);
   equip(g.l[idx].k, color(idx));
@@ -705,6 +1244,7 @@ function setup() {
   flash = box(world, color(idx), 0, 0, 0, 0.085, 0.085, 0.085, true);
   foeFlash = box(world, color(1 - idx), 0, 0, 0, 0.13, 0.13, 0.13, true);
   objects = g.b.map((b) => structure(world, b, color(b.i), map));
+  updateBuildings = instanceBuildings(objects);
   pickups = g.drops.map((b) =>
     box(world, yellow, b.x, 1, b.z, 0.55, 0.55, 0.55, true),
   );
@@ -825,6 +1365,19 @@ function remap() {
     };
 }
 window.onkeydown = (e) => {
+  if (
+    phase === "build" &&
+    tab === 0 &&
+    !ready &&
+    e.target.tagName !== "SELECT" &&
+    e.target.tagName !== "INPUT"
+  ) {
+    if (e.code === "KeyR" && !e.ctrlKey && !e.metaKey) $("spin")?.click();
+    if ((e.ctrlKey || e.metaKey) && ["KeyZ", "KeyY"].includes(e.code)) {
+      e.preventDefault();
+      $(e.shiftKey || e.code === "KeyY" ? "redo" : "undo")?.click();
+    }
+  }
   if (phase !== "play") return;
   let code = control(e.code);
 
@@ -860,8 +1413,12 @@ window.onkeydown = (e) => {
   if (code === "KeyE") events.e = true;
   if (code === "KeyR") events.r = true;
   if (+e.key >= 1 && +e.key <= 4) events.say = +e.key;
+  transmitInput();
 };
-window.onkeyup = (e) => (keys[control(e.code)] = false);
+window.onkeyup = (e) => {
+  keys[control(e.code)] = false;
+  transmitInput();
+};
 window.onblur = () => {
   keys = {};
   mouse = false;
@@ -870,10 +1427,16 @@ canvas.onmousedown = () => {
   if (phase === "play") {
     mouse = true;
     events.fire = true;
+    transmitInput();
     canvas.requestPointerLock?.()?.catch(() => {});
   }
 };
-window.onmouseup = () => (mouse = false);
+window.onmouseup = () => {
+  if (mouse) {
+    mouse = false;
+    transmitInput();
+  }
+};
 window.onmousemove = (e) => {
   if (
     phase === "play" &&
@@ -912,11 +1475,14 @@ function frame(now) {
     );
     if (!idx || trial) {
       let u = input();
+      const guest = { ...other, ...pendingGuest };
+      pendingGuest = {};
+      ackInput = receivedSeq;
       while (elapsed > 0) {
         let step = Math.min(0.035, elapsed);
         tick(
           g,
-          trial ? (idx ? [{}, u] : [u, {}]) : [u, solo ? bot() : other],
+          trial ? (idx ? [{}, u] : [u, {}]) : [u, solo ? bot() : guest],
           step,
         );
         elapsed -= step;
@@ -932,17 +1498,15 @@ function frame(now) {
     pitch = 0;
   }
 
-  let lead =
-    idx && !trial && !stopped
-      ? Math.min(0.085, Math.max(0, (now - stateTime) / 1000))
-      : 0;
+  let projected = predict(now, stopped);
   let target = new T.Vector3(
-    p.x + p.vx * lead,
-    p.y + eye(p),
-    p.z + p.vz * lead,
+    projected.x,
+    projected.y + eye(projected),
+    projected.z,
   );
-  if (!lead || cam.position.distanceTo(target) > 3) cam.position.copy(target);
-  else cam.position.lerp(target, 1 - Math.exp(-32 * dt));
+  if (!idx || trial || stopped || cam.position.distanceTo(target) > 3)
+    cam.position.copy(target);
+  else cam.position.lerp(target, 1 - Math.exp(-45 * dt));
   cam.rotation.set(pitch, -aim, 0, "YXZ");
   battlefield(p, q, now);
   hand.position.z = Math.min(0.06, p.fire * 0.21);
@@ -973,9 +1537,11 @@ function frame(now) {
     let b = g.b[objects.length];
     objects.push(structure(world, b, g.l[b.i].color || blue, map));
   }
+  let changed = false;
   objects.forEach((o, i) => {
     let b = g.b[i];
     if (b.until) o.position.set(b.x, 0, b.z);
+    if (o.visible !== b.hp > 0) changed = true;
     if (o.visible && b.hp <= 0) burst(b.x, b.h / 2, b.z, yellow);
     o.visible = b.hp > 0;
   });
@@ -997,7 +1563,12 @@ function frame(now) {
   });
   breeze(now, cfg.rain && ![1, 2, 5].includes(map));
   effects(g, idx, foe, objects, now, stopped);
+  updateBuildings(changed);
   r.render(s, cam);
+  $("cross").textContent = p.confirm ? "✕" : cfg.reticle;
+  hud.className = p.hurt ? "hit" : "";
+  if (now - lastHUD < 90) return;
+  lastHUD = now;
   let sec = Math.ceil(g.limit - g.t),
     msg =
       g.intro > 0
@@ -1017,20 +1588,22 @@ function frame(now) {
                       ? "Your turn"
                       : "Their turn"
                     : modes[mode];
-  $("topbar").innerHTML =
+  markup(
+    "topbar",
     "<span class=badge>" +
-    Math.floor(p.score) +
-    " &nbsp; YOU &nbsp; · &nbsp; " +
-    Math.floor(sec / 60) +
-    ":" +
-    String(sec % 60).padStart(2, "0") +
-    " &nbsp; · &nbsp; RIVAL &nbsp; " +
-    Math.floor(q.score) +
-    "</span><p>" +
-    msg +
-    "</p>" +
-    (q.talk ? sayings[q.say] : "");
-  $("cross").textContent = p.confirm ? "✕" : cfg.reticle;
+      Math.floor(p.score) +
+      " &nbsp; YOU &nbsp; · &nbsp; " +
+      Math.floor(sec / 60) +
+      ":" +
+      String(sec % 60).padStart(2, "0") +
+      " &nbsp; · &nbsp; RIVAL &nbsp; " +
+      Math.floor(q.score) +
+      "</span><p>" +
+      msg +
+      "</p>" +
+      (q.talk ? sayings[q.say] : ""),
+  );
+
   overlay(g, idx);
   hud.className = p.hurt ? "hit" : "";
 }
@@ -1067,57 +1640,17 @@ const cost = (b) =>
   );
 const storeCfg = () => (local.pdConfig = JSON.stringify(cfg));
 const slot = () => "base." + (me?.id || "guest") + "." + $("slot").value;
-function editor() {
-  let target = $("plan");
-  if (!target) return;
-  $("edit").innerHTML =
-    "<button id=spin>Rotate " +
-    rotation * 90 +
-    '°</button><button id=boost class="' +
-    (upgrade ? "on" : "") +
-    '">Reinforce +2</button><input aria-label="Orbit camera" id=orbit type=range min=-3.14 max=3.14 step=.02 value="' +
+function renderPreview() {
+  const target = $("plan");
+  target.innerHTML =
+    '<input aria-label="Orbit camera" id=orbit type=range min=-3.14 max=3.14 step=.02 value="' +
     view +
-    '"><select id=slot><option>1</option><option>2</option><option>3</option></select><button id=save>Save</button><button id=load>Load</button><button id=try>Test</button>';
-  $("slot").value = local.pdSlot || 1;
-  $("slot").onchange = (e) => (local.pdSlot = e.target.value);
-  $("spin").onclick = () => {
-    rotation = (rotation + 1) % 4;
-    build();
-  };
-  $("boost").onclick = () => {
-    upgrade = !upgrade;
-    build();
-  };
-  $("save").onclick = () => {
-    local[slot()] = JSON.stringify(base);
-    note("Preset saved on this device");
-  };
-  $("load").onclick = () => {
-    if (!ready && local[slot()]) {
-      base = JSON.parse(local[slot()]);
-      build();
-    }
-  };
-  $("try").onclick = () => {
-    if (ready) return;
-    trial = true;
-    let pair = [loadout(), { k: 1, name: "Dummy", base: {} }];
-    if (idx) pair.reverse();
-    pair[0].opt = opt;
-    let state = start(pair, mode, crypto.randomUUID());
-    state.map = map;
-    enter(state);
-    note("Base test • B returns to planning");
-  };
-  if (ready) for (let el of $("edit").children) el.disabled = true;
+    '">';
   mini ??= new T.WebGLRenderer({ antialias: true });
   let el = mini.domElement;
   target.append(el);
   let scene = new T.Scene(),
-    camera = new T.OrthographicCamera(-15, 15, 7, -7, 0.1, 90),
-    ray = new T.Raycaster(),
-    cells = [],
-    cast = new T.Vector2();
+    camera = new T.OrthographicCamera(-21, 21, 9.5, -9.5, 0.1, 90);
   mini.setSize(1000, 450, false);
   scene.background = new T.Color(0x0a1829);
   scene.add(new T.HemisphereLight(0xffffff, 0xa7baca, 1.85));
@@ -1125,8 +1658,8 @@ function editor() {
   lamp.position.set(-5, 12, 4);
   scene.add(lamp);
   let pos = (n) => ({
-    x: ((n % 9) - 4) * 3,
-    z: (Math.floor(n / 9) - 1.5) * 2.25,
+    x: position(n).x,
+    z: position(n).z - 29.25,
   });
   function model(n, v) {
     let k = v % 20;
@@ -1135,34 +1668,20 @@ function editor() {
       {
         ...pos(n),
         k,
-        h: [3, 1.1, 3.6, 1.6, 0.12, 0.2, 0.12, 3, 0.18, 1.7, 2][k],
+        h: heights[k],
         rot: Math.floor(v / 20) % 4,
         up: v >= 80,
       },
       cfg.tint || [blue, pink][idx],
     );
   }
-  let pieces = {};
-  for (let n = 0; n < 36; n++) {
+
+  for (let n of cells) {
     let { x, z } = pos(n);
-    cells.push(
-      box(scene, n % 2 ? 0x25536a : 0x326277, x, -0.12, z, 2.91, 0.24, 2.15),
-    );
-    if (n in base) pieces[n] = model(n, base[n]);
+    box(scene, n % 2 ? 0x25536a : 0x326277, x, -0.12, z, 2.91, 0.24, 2.15);
+    if (n in base) model(n, base[n]);
   }
-  box(scene, pink, 0, 0.01, -4.65, 27, 0.05, 0.12);
-  let ghost =
-    tool === 11
-      ? box(scene, pink, 0, 0, 0, 2.5, 0.16, 2)
-      : model(0, tool + rotation * 20);
-  ghost.traverse((o) => {
-    if (o.material) {
-      o.material = o.material.clone();
-      o.material.transparent = true;
-      o.material.opacity = 0.5;
-    }
-  });
-  ghost.visible = false;
+  box(scene, pink, 0, 0.01, -5.82, 39, 0.05, 0.12);
   function draw() {
     camera.position.set(22 * Math.sin(view), 26, 22 * Math.cos(view));
     camera.lookAt(0, 0, 0);
@@ -1180,54 +1699,12 @@ function editor() {
     zoom = Math.max(0.6, Math.min(1.7, zoom - e.deltaY * 0.001));
     draw();
   };
-  el.oncontextmenu = (e) => e.preventDefault();
-  let active = false,
-    prev = -1;
-  el.onpointermove = (e) => {
-    if (ready) return;
-    let rect = el.getBoundingClientRect();
-    cast.set(
-      ((e.clientX - rect.left) * 2) / rect.width - 1,
-      1 - ((e.clientY - rect.top) * 2) / rect.height,
-    );
-    ray.setFromCamera(cast, camera);
-    let n = cells.indexOf(ray.intersectObjects(cells)[0]?.object);
-    ghost.visible = n >= 0;
-    if (n >= 0) {
-      let { x, z } = pos(n);
-      ghost.position.set(x, 0.04, z);
-      if (active && n !== prev) {
-        prev = n;
-        place(n, e.buttons === 2);
-        if (pieces[n]) scene.remove(pieces[n]);
-        if (n in base) pieces[n] = model(n, base[n]);
-        ghost.visible = false;
-      }
-    }
-    draw();
-  };
-  el.onpointerdown = (e) => {
-    active = true;
-    el.setPointerCapture(e.pointerId);
-    el.onpointermove(e);
-  };
-  el.onpointerup = el.onpointercancel = () => {
-    if (active) {
-      active = false;
-      ghost.traverse((o) => o.material?.dispose());
-      build();
-    }
-  };
-  el.onpointerleave = () => {
-    ghost.visible = false;
-    draw();
-  };
 }
 function prefs() {
   panel(
     "Settings",
     "<p>Graphics &nbsp; <select id=quality>" +
-      ["Laptop", "Balanced", "High"]
+      ["Laptop · fastest", "Balanced", "High"]
         .map(
           (x, i) =>
             "<option value=" +
@@ -1383,7 +1860,7 @@ Object.assign(window, {
 });
 let lastRender = 0;
 function idle(now) {
-  if (phase !== "home" || now - lastRender < 45) return;
+  if (phase !== "home" || !preview || now - lastRender < 80) return;
   breeze(now, cfg.rain);
   lastRender = now;
   hero.rotation.y = preview
@@ -1502,43 +1979,45 @@ function overlay(game, id) {
   let p = game.p[id],
     q = game.p[1 - id],
     max = classes[game.l[id].k][1] * game.opt.health;
-  $("bottom").innerHTML =
+  markup(
+    "bottom",
     "<div class=health><small>" +
-    classes[game.l[id].k][0] +
-    "</small><strong>♥ " +
-    Math.ceil(p.hp) +
-    '</strong><meter value="' +
-    p.hp +
-    '" max="' +
-    max +
-    '"></meter></div><div class=skills>' +
-    [
-      ["E", classes[game.l[id].k][3], p.cd, 16],
-      ["R", "Overdrive", p.ult, 50],
-    ]
-      .map(
-        ([key, name, v, m]) =>
-          "<div><b>" +
-          key +
-          " · " +
-          name +
-          "</b> " +
-          (Math.ceil(v) || "✓") +
-          '<meter value="' +
-          (m - v) +
-          '" max="' +
-          m +
-          '"></meter></div>',
-      )
-      .join("") +
-    "</div><b>" +
-    (trial
-      ? "B · Back to base"
-      : (p.shield ? "Shield · " : "") +
-        (p.buff ? "Boost · " : "") +
-        "P Pause · T " +
-        (pad ? "Precision" : "Aim")) +
-    "</b>";
+      classes[game.l[id].k][0] +
+      "</small><strong>♥ " +
+      Math.ceil(p.hp) +
+      '</strong><meter value="' +
+      p.hp +
+      '" max="' +
+      max +
+      '"></meter></div><div class=skills>' +
+      [
+        ["E", classes[game.l[id].k][3], p.cd, 16],
+        ["R", "Overdrive", p.ult, 50],
+      ]
+        .map(
+          ([key, name, v, m]) =>
+            "<div><b>" +
+            key +
+            " · " +
+            name +
+            "</b> " +
+            (Math.ceil(v) || "✓") +
+            '<meter value="' +
+            (m - v) +
+            '" max="' +
+            m +
+            '"></meter></div>',
+        )
+        .join("") +
+      "</div><b>" +
+      (trial
+        ? "B · Back to base"
+        : (p.shield ? "Shield · " : "") +
+          (p.buff ? "Boost · " : "") +
+          "P Pause · T " +
+          (pad ? "Precision" : "Aim")) +
+      "</b>",
+  );
   $("count").textContent = game.intro > 0 ? Math.ceil(game.intro) : "";
   $("feed").textContent =
     game.tag && game.t - game.tag.t < 3
@@ -1568,7 +2047,9 @@ function overlay(game, id) {
   for (let a of [q, p]) {
     if (
       a === q &&
-      (game.t % 15 >= 2 || q.waiting || (q.skill && game.l[1 - id].k === 6))
+      ((game.t % 15 >= 2 && !q.scanned) ||
+        q.waiting ||
+        (q.skill && game.l[1 - id].k === 6))
     )
       continue;
     ctx.fillStyle = a === p ? "white" : "#ff4265";
@@ -1664,21 +2145,27 @@ let opt = { ...defaults },
   oldItem = -1;
 const settings = {
   minutes: ["Minutes", 3, 5, 10, 15],
-  speed: ["Pace", 0.85, 1, 1.25, 1.5],
+  speed: ["Movement speed", 0.85, 1, 1.25, 1.5],
   gravity: ["Gravity", 0.65, 1, 1.3],
-  health: ["HP scale", 0.75, 1, 1.5, 2],
+  health: ["Health", 0.75, 1, 1.5, 2],
   delay: ["Respawn (s)", 0, 2, 5],
-  budget: ["Credits", 1, 1.5, 2],
-  kit: ["Pool", "All", "Classic", "Chaos"],
+  budget: ["Build budget", 1, 1.5, 2],
+  kit: ["Paint options", "All", "Classic", "Chaos"],
   bonus: ["Head bonus", true, false],
   infinite: ["Unlimited skills", false, true],
-  sky: ["Light", "Day", "Sunset"],
+  sky: ["Time of day", "Day", "Sunset"],
 };
 function choices(vals, current) {
   return vals
     .map(
       (v) =>
-        "<option " + (v === current ? "selected" : "") + ">" + v + "</option>",
+        '<option value="' +
+        v +
+        '" ' +
+        (v === current ? "selected" : "") +
+        ">" +
+        (typeof v === "boolean" ? (v ? "On" : "Off") : v) +
+        "</option>",
     )
     .join("");
 }
@@ -1733,6 +2220,8 @@ function arsenal() {
       )
       .join("") +
     "</div></details>";
+  $("rulesPanel").replaceChildren($("ruleset"));
+  $("ruleset").open = true;
   for (let el of document.querySelectorAll("[data-slot]"))
     el.onchange = () => {
       let n = +el.value,
@@ -1742,7 +2231,7 @@ function arsenal() {
       list[i] = n;
       bag = list;
       local.pdBag = JSON.stringify(bag);
-      arsenal();
+      build();
     };
   for (let el of document.querySelectorAll("[data-rule]"))
     el.onchange = () => {
@@ -1901,26 +2390,31 @@ function battlefield(p, q, now) {
       : g.t % 15 < 2
         ? "Radar pulse"
         : "Pulse in " + Math.ceil(15 - (g.t % 15)) + "s";
+  if (now - lastHUD < 90) return;
   $("telemetry").textContent =
     rate +
     " FPS · " +
-    (solo ? "Solo" : latency + " ms") +
+    (solo
+      ? "Solo"
+      : (link?.active() ? "Direct " : "Relay ") + latency + " ms") +
     "   /   " +
     Math.hypot(p.vx, p.vz).toFixed(1) +
     " m/s";
-  $("gear").innerHTML =
+  markup(
+    "gear",
     "<strong>" +
-    item[0] +
-    "</strong> · " +
-    (p.charge ? Math.round(100 * p.charge) + "%" : item[3]) +
-    "<br>Q Cycle · G " +
-    p.balloons +
-    " balloons · V " +
-    p.foam +
-    " walls<br>Dash " +
-    (Math.ceil(p.dash) || "✓") +
-    " · Grapple " +
-    (Math.ceil(p.hook) || "✓");
+      item[0] +
+      "</strong> · " +
+      (p.charge ? Math.round(100 * p.charge) + "%" : item[3]) +
+      "<br>Q Cycle · G " +
+      p.balloons +
+      " balloons · V " +
+      p.foam +
+      " walls<br>Dash " +
+      (Math.ceil(p.dash) || "✓") +
+      " · Grapple " +
+      (Math.ceil(p.hook) || "✓"),
+  );
   $("signal").textContent = p.waiting
     ? "Respawn " + Math.ceil(p.waiting)
     : hint || steps || pulse;
@@ -1931,6 +2425,8 @@ requestAnimationFrame(frame);
 if (local.pdToken)
   api("get").then((data) => {
     me = data.me;
-    base = me.base;
-    if (phase === "home") home();
+    if (phase === "home" && ui.querySelector("main")) {
+      base = me.base;
+      home();
+    }
   });

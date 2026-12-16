@@ -1,6 +1,6 @@
 import * as T from "three";
 export const canvas = document.querySelector("canvas"),
-  r = new T.WebGLRenderer({ canvas, antialias: true }),
+  r = new T.WebGLRenderer({ canvas, antialias: false }),
   s = new T.Scene(),
   cam = new T.PerspectiveCamera(70, 1, 0.035, 130);
 function size() {
@@ -378,3 +378,50 @@ batch(environment);
 batch(gym);
 batch(yard);
 export const skyObjects = environment.children;
+// One draw per geometry for base pieces. Individual models still own their transforms.
+export function instanceBuildings(models) {
+  const batches = new Map(),
+    matrix = new T.Matrix4();
+  for (let root of models) {
+    if (!root.parent) continue;
+    root.removeFromParent();
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      o.updateMatrix();
+      if (!batches.has(o.geometry)) batches.set(o.geometry, []);
+      batches.get(o.geometry).push({ root, o });
+    });
+  }
+  const records = [];
+  for (let [geometry, list] of batches) {
+    const mesh = new T.InstancedMesh(
+      geometry,
+      new T.MeshToonMaterial(),
+      list.length,
+    );
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    list.forEach(({ o }, i) => mesh.setColorAt(i, o.material.color));
+    world.add(mesh);
+    records.push({ list, mesh });
+  }
+  let height = -1;
+  return function update(force = false) {
+    let h = models[0]?.scale.y;
+    if (!force && height === h) return;
+    height = h;
+    for (let root of models) root.updateMatrix();
+    for (let { list, mesh } of records) {
+      list.forEach(({ root, o }, i) => {
+        if (root.visible) matrix.multiplyMatrices(root.matrix, o.matrix);
+        else matrix.makeScale(0, 0, 0);
+        mesh.setMatrixAt(i, matrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+  };
+}
+export function scaleForPlay(level) {
+  if (level === 0)
+    r.setPixelRatio(Math.min(0.68, 850 / innerWidth, 510 / innerHeight));
+}
