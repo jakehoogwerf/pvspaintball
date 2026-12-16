@@ -21,6 +21,7 @@ export const factions = [
   "Science Fair",
   "Mythic",
   "Playground",
+  "Staffroom",
 ];
 export const roles = [
   // vitality, power, reach, pace, interval, size, cost, trait
@@ -120,23 +121,23 @@ function unit(name, f, r, hp, dmg, speed, size, look = 0) {
 }
 export const units = [
   ...roster.flatMap((names, f) =>
-  names.map((name, i) => {
-    let r = jobs[f][i],
-      [hp, dmg, , speed, , ,] = roles[r],
-      size = roles[r][5];
-    let u = unit(
-      name,
-      f,
-      r,
-      hp + (f % 3) * 5,
-      dmg + (r < 8 ? f % 3 : 0),
-      speed,
-      size,
-      i,
-    );
-    u.cost += 5 * (f % 3);
-    return u;
-  }),
+    names.map((name, i) => {
+      let r = jobs[f][i],
+        [hp, dmg, , speed, , ,] = roles[r],
+        size = roles[r][5];
+      let u = unit(
+        name,
+        f,
+        r,
+        hp + (f % 3) * 5,
+        dmg + (r < 8 ? f % 3 : 0),
+        speed,
+        size,
+        i,
+      );
+      u.cost += 5 * (f % 3);
+      return u;
+    }),
   ),
   // Appended so saved armies keep their unit numbers.
   ...[
@@ -156,6 +157,24 @@ export const units = [
     ["Sugar Rush Kid", 20, 26, 95, 16, 2.4, 0.9, 140],
     ["Stink Bomber", 20, 27, 72, 10, 1.7, 0.95, 155],
     ["Hall Monitor", 20, 29, 120, 15, 1.9, 1, 150],
+    ...[
+      "Substitute Teacher",
+      "Kindergarten Teacher",
+      "IT Technician",
+      "Deputy Principal",
+      "Canteen Lady",
+      "Librarian",
+      "Union Rep",
+    ].map((name, j) => [
+      name,
+      21,
+      [0, 7, 2, 1, 2, 4, 1][j],
+      j === 0 ? 85 : 140,
+      16,
+      2,
+      0.98,
+      [65, 245, 180, 185, 155, 190, 175][j],
+    ]),
   ].map(([name, f, r, hp, dmg, speed, size, price], i) => {
     let u = unit(name, f, r, hp, dmg, speed, size, i % 4);
     u.cost = price;
@@ -210,24 +229,74 @@ export const newMaps = 15;
 // Hazard zones are [x, z, radius, kind]. Maps 0–14 have none.
 const worlds = [
   {
-    zones: [[0, 0, 4.3, "ice"], [-7, -4.5, 1.6, "ice"], [7, 4.5, 1.6, "ice"]],
-    blocks: [[-2.6, -5.8, 0.7], [2.6, 5.8, 0.7]],
+    zones: [
+      [0, 0, 4.3, "ice"],
+      [-7, -4.5, 1.6, "ice"],
+      [7, 4.5, 1.6, "ice"],
+    ],
+    blocks: [
+      [-2.6, -5.8, 0.7],
+      [2.6, 5.8, 0.7],
+    ],
   },
   {
-    zones: [[0, -4.3, 1.7, "lava"], [0, 4.3, 1.7, "lava"], [-5.5, 0.6, 1.15, "lava"], [5.5, -0.6, 1.15, "lava"]],
+    zones: [
+      [0, -4.3, 1.7, "lava"],
+      [0, 4.3, 1.7, "lava"],
+      [-5.5, 0.6, 1.15, "lava"],
+      [5.5, -0.6, 1.15, "lava"],
+    ],
     blocks: [[0, 0, 0.9]],
   },
   {
-    zones: [[-2.5, -3, 1.9, "mud"], [2.5, 3, 1.9, "mud"], [0, 0, 1.5, "mud"], [-7, 4, 1.4, "mud"], [7, -4, 1.4, "mud"]],
+    zones: [
+      [-2.5, -3, 1.9, "mud"],
+      [2.5, 3, 1.9, "mud"],
+      [0, 0, 1.5, "mud"],
+      [-7, 4, 1.4, "mud"],
+      [7, -4, 1.4, "mud"],
+    ],
     blocks: [],
   },
-  { zones: [[0, -5.3, 2.3, "pit"], [0, 5.3, 2.3, "pit"]], blocks: [], wind: true },
-  { zones: [], blocks: [[-2, -4, 0.8], [2, 4, 0.8], [0, 0, 0.6]], storm: true },
   {
-    zones: [[-3, 4.6, 1.5, "mud"], [3, -4.6, 1.5, "mud"]],
-    blocks: [[-1.8, -1.6, 0.6], [1.8, 1.6, 0.6], [-1.8, 3, 0.6], [1.8, -3, 0.6], [0, -6, 0.75], [0, 6, 0.75]],
+    zones: [
+      [0, -5.3, 2.3, "pit"],
+      [0, 5.3, 2.3, "pit"],
+    ],
+    blocks: [],
+    wind: true,
   },
-  { zones: [], blocks: [[-2.5, -2.2, 0.9], [2.5, 2.2, 0.9]], moon: true },
+  {
+    zones: [],
+    blocks: [
+      [-2, -4, 0.8],
+      [2, 4, 0.8],
+      [0, 0, 0.6],
+    ],
+    storm: true,
+  },
+  {
+    zones: [
+      [-3, 4.6, 1.5, "mud"],
+      [3, -4.6, 1.5, "mud"],
+    ],
+    blocks: [
+      [-1.8, -1.6, 0.6],
+      [1.8, 1.6, 0.6],
+      [-1.8, 3, 0.6],
+      [1.8, -3, 0.6],
+      [0, -6, 0.75],
+      [0, 6, 0.75],
+    ],
+  },
+  {
+    zones: [],
+    blocks: [
+      [-2.5, -2.2, 0.9],
+      [2.5, 2.2, 0.9],
+    ],
+    moon: true,
+  },
 ];
 export const modes = ["Skirmish", "League", "Siege", "Conquest"];
 export const traits = ["No upgrade", "Research", "Fortify", "Supply"];
@@ -306,7 +375,40 @@ export function elevation(id, x, z) {
       )
     : 0;
 }
-export function state(mode = 0, map = 0, budget = 1800, manual = true) {
+export const rules = [
+  "Standard",
+  "Low gravity",
+  "Everyone is enormous",
+  "Tiny armies",
+  "10× knockback",
+  "Explosive eliminations",
+  "Double speed",
+  "Random mutations",
+  "Zombie infection",
+  "Unlimited budget",
+  "Mystery modifier",
+  "One giant vs army",
+  "Reinforcement waves",
+];
+export const disasters = [
+  "Tornado",
+  "Runaway bus",
+  "Volcano",
+  "Chicken invasion",
+  "Flash flood",
+  "UFO abduction",
+  "Lunch bell",
+  "Departmental inspection",
+];
+export function state(
+  mode = 0,
+  map = 0,
+  budget = 1800,
+  manual = true,
+  rule = 0,
+  chaos = false,
+) {
+  if (!Number.isInteger(rule) || !rules[rule]) throw Error("Invalid modifier");
   if (!modes[mode] || !maps[map] || ![1000, 1800, 3000, 5000].includes(budget))
     throw Error("Invalid rules");
   return {
@@ -314,6 +416,13 @@ export function state(mode = 0, map = 0, budget = 1800, manual = true) {
     map,
     budget,
     manual: !!manual,
+    rule,
+    chaos: !!chaos,
+    edition: 8,
+    surprise:
+      chaos || rule === 10 || rule === 7
+        ? crypto.getRandomValues(new Uint32Array(1))[0]
+        : 0,
     round: 1,
     score: [0, 0],
     bank: [0, 0],
@@ -327,9 +436,11 @@ export function state(mode = 0, map = 0, budget = 1800, manual = true) {
   };
 }
 export const funds = (s, i) =>
-  s.budget +
-  s.bank[i] +
-  (s.mode === 3 ? s.lands.filter((n) => n === i).length * 45 : 0);
+  s.rule === 9
+    ? 1000000
+    : s.budget +
+      s.bank[i] +
+      (s.mode === 3 ? s.lands.filter((n) => n === i).length * 45 : 0);
 export const spec = (a, n) => (n === -1 ? custom(a.custom) : units[n]);
 export const cost = (a) =>
   a.list.reduce((v, [n]) => v + spec(a, n).cost, 0) + (a.perk ? 200 : 0);
@@ -348,6 +459,14 @@ export function valid(a, s, i) {
     a.at > 40
   )
     throw Error("Choose 1–80 units and valid orders.");
+  if (
+    s.rule === 11 &&
+    !i &&
+    (!Array.isArray(a.list[0]) ||
+      a.list.length !== 1 ||
+      !spec(a, a.list[0]?.[0])?.speed)
+  )
+    throw Error("Deploy one mobile giant on Blue.");
   if ((!s.manual && a.power) || (a.perk && ![1, 3].includes(s.mode)))
     throw Error("That upgrade is disabled.");
   let set = new Set();
@@ -416,7 +535,7 @@ export function advance(s, armies, winner) {
 const clamp = (v, n) => Math.max(-n, Math.min(n, v)),
   fix = (v) => Math.round(v * 1000) / 1000;
 export function battle(s, armies, capture = true) {
-  let seed = 9931 + s.round * 397 + s.map * 31;
+  let seed = (s.surprise || 0) + 9931 + s.round * 397 + s.map * 31;
   const rand = () =>
     (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   const { river, lanes, blocks, zones, storm, wind, moon } = terrain(s.map),
@@ -429,12 +548,49 @@ export function battle(s, armies, capture = true) {
     shells = [],
     effects = [0, 0],
     sign = (i) => (i ? 1 : -1);
-  let tick = 0,
+  const rule =
+      s.rule === 10
+        ? [1, 2, 3, 4, 5, 6, 7, 8, 11, 12][Math.floor(rand() * 10)]
+        : s.rule || 0,
+    show = [],
+    hits = [],
+    wreck = [],
+    broken = [],
+    spots = [],
+    freshGame = s.edition === 8;
+  const note = (label, a, rank = 2, kind = -1) => {
+    if (capture)
+      show.push({ tick, label, id: a.id, x: a.x, z: a.z, rank, kind });
+  };
+  let cursor = 0,
+    tick = 0,
     winner = -1,
     reason = "Time limit",
     fallen = 0;
   function add(i, u, x, z, order = 0) {
     let hp = Math.round(u.hp * (1 + s.fort[i] * 0.06));
+    if (u.speed) {
+      const k =
+        rule === 2
+          ? 1.65
+          : rule === 3
+            ? 0.55
+            : rule === 7
+              ? 0.55 + rand() * 1.25
+              : 1;
+      u = {
+        ...u,
+        size: u.size * k,
+        speed: u.speed * (rule === 6 ? 2 : rule === 7 ? 0.6 + rand() * 1.4 : 1),
+        dmg: rule === 7 ? Math.round(u.dmg * k) : u.dmg,
+      };
+      if (rule === 11 && !i && !tick) {
+        hp *= 12;
+        u.size *= 2.6;
+        u.dmg *= 5;
+        u.range += 2;
+      }
+    }
     all.push({
       ...u,
       i,
@@ -472,7 +628,21 @@ export function battle(s, armies, capture = true) {
   }
   function harm(b, a, d, push = 0, from = a) {
     if (b.hp <= 0) return;
-    if (moon) push *= 1.5;
+    if (moon || rule === 1) push *= 1.5;
+    if (rule === 4) push *= 10;
+    if (
+      freshGame &&
+      a.size >= 1.45 &&
+      a.speed &&
+      b.speed &&
+      sq(a, b) < 7 &&
+      tick >= (a.toss || 0)
+    ) {
+      a.toss = tick + 50;
+      push += 2.3;
+      if (capture) (b.throws ??= []).push({ tick, k: a.id });
+      note(a.name + " throws " + b.name, b, 6);
+    }
     let dealt = Math.max(
       1,
       Math.round(
@@ -491,6 +661,7 @@ export function battle(s, armies, capture = true) {
         return;
       }
     }
+    if (capture) hits.push([tick, a.id, b.id, Math.min(dealt, b.hp)]);
     a.damage += Math.min(dealt, b.hp);
     b.hp = Math.max(0, b.hp - dealt);
     b.hit = tick;
@@ -498,8 +669,11 @@ export function battle(s, armies, capture = true) {
     if (b.speed) {
       b.vx += (push * (b.x - from.x)) / length / b.size;
       b.vz += (push * (b.z - from.z)) / length / b.size;
-      if (capture && push > 0.3)
-        b.vy = Math.min(moon ? 0.8 : 0.55, Math.max(b.vy, (push * 0.3) / b.size));
+      if (push > 0.3)
+        b.vy = Math.min(
+          rule === 1 || rule === 4 ? 0.95 : moon ? 0.8 : 0.55,
+          Math.max(b.vy, (push * 0.3) / b.size),
+        );
     }
     if (!b.hp) {
       a.kills++;
@@ -512,6 +686,7 @@ export function battle(s, armies, capture = true) {
   // Damage from the map itself. Killer -1 means a fall, -2 means nature.
   function burn(b, d, cause = -2) {
     if (b.hp <= 0) return;
+    if (capture) hits.push([tick, cause, b.id, Math.min(b.hp, d)]);
     b.hp = Math.max(0, b.hp - d);
     b.hit = tick;
     if (!b.hp) {
@@ -577,11 +752,16 @@ export function battle(s, armies, capture = true) {
       harm(b, a, a.dmg + Math.floor(rand() * 3), 0);
       if (b.speed && b.hp > 0) {
         let len = Math.sqrt(sq(a, b)) || 1;
-        b.vx += ((a.x - b.x) / len) * 0.75 / b.size;
-        b.vz += ((a.z - b.z) / len) * 0.75 / b.size;
+        b.vx += (((a.x - b.x) / len) * 0.75) / b.size;
+        b.vz += (((a.z - b.z) / len) * 0.75) / b.size;
       }
     } else if (a.r === 26) {
-      harm(b, a, Math.round((a.dmg + Math.floor(rand() * 4)) * (a.rage ? 1.6 : 1)), 0.2);
+      harm(
+        b,
+        a,
+        Math.round((a.dmg + Math.floor(rand() * 4)) * (a.rage ? 1.6 : 1)),
+        0.2,
+      );
       if (a.rage) a.next = tick + (a.cd >> 1);
     } else if (a.r === 27) {
       clouds.push([tick + 60, b.x, b.z, a]);
@@ -616,6 +796,56 @@ export function battle(s, armies, capture = true) {
   for (tick = 1; tick <= 600; tick++) {
     let teams = [[], []];
     for (let a of all) if (a.hp > 0) teams[a.i].push(a);
+    if (rule === 12 && tick % 85 === 0 && tick < 360)
+      for (let i of [0, 1])
+        for (let j = -2; j <= 2 && all.length < 194; j++) {
+          add(i, units[(tick + j + 7) % 60], sign(i) * 13, j * 2);
+          if (!j) note("Reinforcements arrive", all.at(-1), 4);
+        }
+    if (s.chaos && tick % 68 === 28) {
+      let kind = (Math.floor(rand() * 8) + s.round) % 8,
+        pool = all.filter((a) => a.hp && a.speed);
+      if (pool.length) {
+        let v = pool[Math.floor(rand() * pool.length)];
+        note(disasters[kind], v, 8, kind);
+        if (kind === 3)
+          for (let j = 0; j < 20 && all.length < 194; j++)
+            add(j % 2, units[44], sign(j % 2) * 7, (j % 10) - 5);
+        for (let b of pool) {
+          let close = sq(v, b) < 16;
+          if (kind === 0 && close) {
+            b.vx += (v.z - b.z) * 0.36 + 0.3;
+            b.vz += (b.x - v.x) * 0.36;
+            b.vy = 0.78;
+            b.stun = tick + 9;
+          }
+          if (kind === 1 && Math.abs(b.z - v.z) < 1.6) {
+            b.vx += 2;
+            b.vy = 0.65;
+            burn(b, 25);
+          }
+          if (kind === 2 && close) {
+            flash(b, b, 8, 8);
+            burn(b, 38);
+          }
+          if (kind === 4) {
+            b.vz += 1;
+            b.slow = tick + 26;
+          }
+          if (kind === 5 && b === v) {
+            b.vy = 1;
+            b.hide = tick + 28;
+            b.stun = tick + 28;
+          }
+          if (kind === 6 && [1, 20].includes(b.f)) {
+            b.vx = sign(b.i) * 2;
+            b.rush = tick + 24;
+            b.order = 0;
+          }
+          if (kind === 7 && [0, 21].includes(b.f)) b.stun = tick + 22;
+        }
+      }
+    }
     if (storm) {
       if (tick % 50 === 40) {
         let pool = teams[0].concat(teams[1]);
@@ -625,7 +855,7 @@ export function battle(s, armies, capture = true) {
           flash(v, v, 22, 12);
         }
       }
-      for (let k = strikes.length; k--; ) {
+      for (let k = strikes.length; k--;) {
         let [at, x, z] = strikes[k];
         if (at !== tick) continue;
         strikes.splice(k, 1);
@@ -637,7 +867,7 @@ export function battle(s, armies, capture = true) {
             if (v.speed) {
               v.vx += ((v.x - x) / len) * 0.6;
               v.vz += ((v.z - z) / len) * 0.6;
-              if (capture) v.vy = 0.45;
+              v.vy = 0.45;
             }
             burn(v, 35);
           }
@@ -661,7 +891,7 @@ export function battle(s, armies, capture = true) {
           for (let v of teams[1 - i]) if (sq(b, v) < 12) harm(v, a, 68, 1.05);
         }
       }
-      for (let k = shells.length; k--; ) {
+      for (let k = shells.length; k--;) {
         let [land, x, z, a] = shells[k];
         if (land !== tick || a.i !== i) continue;
         shells.splice(k, 1);
@@ -670,12 +900,13 @@ export function battle(s, armies, capture = true) {
         for (let v of near(teams[1 - i], spot, 4))
           harm(v, a, a.dmg, 0.95, spot);
       }
-      for (let k = clouds.length; k--; ) {
+      for (let k = clouds.length; k--;) {
         let [until, x, z, a] = clouds[k];
         if (a.i !== i) continue;
         if (tick >= until) clouds.splice(k, 1);
         else if (tick % 5 === 0)
-          for (let v of near(teams[1 - i], { x, z }, 2.6)) harm(v, a, 4, 0, { x, z });
+          for (let v of near(teams[1 - i], { x, z }, 2.6))
+            harm(v, a, 4, 0, { x, z });
       }
       let guards = teams[i].filter((a) => a.r === 14);
       for (let a of teams[i])
@@ -712,6 +943,86 @@ export function battle(s, armies, capture = true) {
         continue;
       }
       if (a.stun > tick) continue;
+      if (freshGame && a.f !== 16 && tick % 72 === 18 && !(a.quiet > tick)) {
+        let foe = teams[1 - a.i]
+            .filter((v) => v.hp && v.speed)
+            .sort((b, c) => sq(a, b) - sq(a, c)),
+          b = foe[0];
+        if (b)
+          switch (a.name) {
+            case "Principal":
+              a.strike = tick;
+              for (let v of near(teams[a.i], a, 30)) v.rush = tick + 16;
+              note("Principal · Motivational speech", a);
+              break;
+            case "PE Coach":
+              a.rush = tick + 18;
+              break;
+            case "Class Clown":
+              for (let v of near(foe, a, 14)) v.stun = tick + 9;
+              note("Class Clown · Look over here!", a);
+              break;
+            case "Substitute Teacher":
+              if (rand() < 0.45) {
+                a.vx = sign(a.i) * 1.6;
+                note("Wrong classroom!", a);
+              }
+              break;
+            case "Kindergarten Teacher":
+              for (let j = -1; j <= 1 && all.length < 194; j++)
+                add(
+                  a.i,
+                  {
+                    ...units[4],
+                    name: "Tiny helper",
+                    size: 0.52,
+                    hp: 28,
+                    dmg: 7,
+                  },
+                  a.x,
+                  a.z + j * 0.5,
+                );
+              break;
+            case "IT Technician":
+              {
+                let bot = all.find(
+                  (v) => !v.hp && v.i === a.i && v.f === 10 && !v.reboot,
+                );
+                if (bot && all.length < 194) {
+                  bot.reboot = true;
+                  add(
+                    a.i,
+                    units.find((u) => u.name === bot.name),
+                    a.x,
+                    a.z,
+                  );
+                  note("IT · Reboot complete", a, 4);
+                }
+              }
+              break;
+            case "Deputy Principal":
+              b.stun = tick + 19;
+              b.hide = tick + 19;
+              note(b.name + " sent to detention", b, 4);
+              break;
+            case "Canteen Lady":
+              spots.push({ x: b.x, z: b.z, tick });
+              note("Slippery lunch!", b, 3, 8);
+              break;
+            case "Librarian":
+              for (let v of foe.slice(0, 4)) {
+                v.skill = tick + 36;
+                v.quiet = tick + 36;
+              }
+              note("Quiet in the library", a);
+              break;
+            case "Union Rep":
+              for (let v of near(teams[0].concat(teams[1]), a, 25))
+                v.stun = tick + 12;
+              note("Stop work meeting", a);
+              break;
+          }
+      }
       if (a.r === 26 && !a.rage && a.hp < a.max * 0.5) {
         a.rage = true;
         flash(a, a, 18, 8);
@@ -749,7 +1060,8 @@ export function battle(s, armies, capture = true) {
           }
         }
       if (!b) continue;
-      let waiting = (a.order === 1 && tick < 200) || (a.order === 8 && tick < 50);
+      let waiting =
+        (a.order === 1 && tick < 200) || (a.order === 8 && tick < 50);
       if (a.r === 16 && tick >= a.skill && !waiting) {
         let far = null,
           best = 6.25;
@@ -793,7 +1105,10 @@ export function battle(s, armies, capture = true) {
       }
       if (a.r === 23 && tick >= a.skill) {
         let need = teams[a.i]
-          .filter((v) => v.hp > 0 && v !== a && !(v.shield > 0) && sq(a, v) < 20 && v.dmg)
+          .filter(
+            (v) =>
+              v.hp > 0 && v !== a && !(v.shield > 0) && sq(a, v) < 20 && v.dmg,
+          )
           .sort((p, q) => p.hp / p.max - q.hp / q.max || p.id - q.id)
           .slice(0, 3);
         for (let v of need) {
@@ -903,13 +1218,48 @@ export function battle(s, armies, capture = true) {
       if (!a.hp || !a.speed || a.jump) continue;
       if (a.vy || a.y) {
         a.y = Math.max(0, a.y + a.vy);
-        a.vy = a.y ? a.vy - 0.07 : 0;
+        a.vy = a.y ? a.vy - (rule === 1 ? 0.035 : 0.07) : 0;
       }
       if (wind && a.speed) a.vz += tick % 240 < 120 ? 0.012 : -0.012;
       let force = Math.abs(a.vx) + Math.abs(a.vz);
+      if (freshGame) {
+        if (
+          tick % 4 === 0 &&
+          !(a.trip > tick) &&
+          !a.y &&
+          all.some(
+            (b) =>
+              b.i === a.i && b.dead && tick - b.dead < 32 && sq(a, b) < 0.4,
+          )
+        ) {
+          a.trip = tick + 50;
+          a.stun = tick + 6;
+          a.vy = 0.25;
+          a.vx = a.dir * 0.47;
+          note(a.name + " trips over a teammate", a, 3);
+        }
+        if (spots.some((o) => tick - o.tick < 42 && sq(o, a) < 3)) {
+          a.vx += 0.21 * a.dir;
+          a.vz += 0.11;
+        }
+        if (a.y === 0 && force > 0.16 && elevation(s.map, a.x, a.z) > 0.2) {
+          a.vx += Math.sign(Math.abs(a.x) - 6) * Math.sign(a.x) * 0.13;
+          a.vz += Math.sign(a.z - 3) * 0.1;
+        }
+        if (force > 0.55) {
+          a.flight = Math.max(a.flight || 0, force);
+          a.stun = Math.max(a.stun || 0, tick + 4);
+        }
+        if (Math.abs(a.x + a.vx) > 14.6) a.vx *= -0.75;
+        if (Math.abs(a.z + a.vz) > 7.6) a.vz *= -0.75;
+      }
       a.x += a.vx;
       a.z += a.vz;
-      let grip = moon ? 0.72 : zones.length && zoneAt(a)?.k === "ice" ? 0.86 : 0.55;
+      let grip = moon
+        ? 0.72
+        : zones.length && zoneAt(a)?.k === "ice"
+          ? 0.86
+          : 0.55;
       a.vx *= grip;
       a.vz *= grip;
       for (let b of alive) {
@@ -925,11 +1275,23 @@ export function battle(s, armies, capture = true) {
         if (d >= r * r) continue;
         let len = Math.sqrt(d) || 0.01,
           push = (r - len) * (b.speed ? 0.36 : 0.88);
+        if (freshGame && force > 0.65 && b.speed && !(b.chain > tick)) {
+          b.vx += a.vx * 0.85;
+          b.vz += a.vz * 0.85;
+          b.vy = 0.38;
+          b.chain = tick + 8;
+          burn(b, 7);
+        }
         a.x += (push * (a.x - b.x)) / len;
         a.z += push * ((a.z - b.z) / len || 0.09);
       }
       for (let b of blocks)
-        if (sq(a, b) < (b.r + 0.28) ** 2) {
+        if (!b.gone && sq(a, b) < (b.r + 0.28) ** 2) {
+          if (freshGame && force > 0.38) {
+            a.vx *= -1.4;
+            a.vz *= -1.4;
+            a.vy = 0.32;
+          }
           let dx = a.x - b.x,
             dz = a.z - b.z + (a.z >= b.z ? 0.18 : -0.18),
             len = Math.sqrt(dx * dx + dz * dz) || 1;
@@ -966,6 +1328,42 @@ export function battle(s, armies, capture = true) {
       a.x = fix(clamp(a.x, 14.6));
       a.z = fix(clamp(a.z, 7.6));
     }
+    while (cursor < events.length) {
+      let [at, k, id] = events[cursor++],
+        v = all[id];
+      if (rule === 5) {
+        flash(v, v, 8, 6);
+        for (let b of near(all, v, 5)) {
+          b.vy = 0.5;
+          b.vx += (b.x - v.x) * 0.5;
+          b.vz += (b.z - v.z) * 0.5;
+          burn(b, 32);
+        }
+      }
+      if (rule === 8 && k >= 0 && v.speed && all.length < 194) {
+        add(all[k].i, units[28], v.x, v.z);
+        note("Infection spreads", v);
+      }
+      if (freshGame) {
+        for (let o of blocks)
+          if (!o.gone && sq(o, v) < 5) {
+            o.gone = true;
+            wreck.push({ tick, x: o.x, z: o.z });
+            note("Property damage!", o, 4);
+          }
+        for (let z of [...lanes])
+          if (
+            river &&
+            lanes.length > 1 &&
+            Math.abs(v.x) < 2 &&
+            Math.abs(z - v.z) < 1.7
+          ) {
+            lanes.splice(lanes.indexOf(z), 1);
+            broken.push({ tick, z });
+            note("Bridge down!", { x: 0, z }, 6);
+          }
+      }
+    }
     let values = teams.map((t) =>
       t.reduce(
         (n, a) =>
@@ -976,6 +1374,10 @@ export function battle(s, armies, capture = true) {
         0,
       ),
     );
+    if (freshGame)
+      for (let v of all)
+        if (v.born === tick && v.hp && s.mode !== 2 && v.dmg)
+          values[v.i] += v.hp;
     if (tick % 2 === 0) snap();
     if (!values[0] || !values[1] || tick === 600) {
       winner = values[0] === values[1] ? -1 : values[0] > values[1] ? 0 : 1;
@@ -997,5 +1399,16 @@ export function battle(s, armies, capture = true) {
     kills: mvp.kills,
     alive: [0, 1].map((i) => all.filter((a) => a.i === i && a.hp > 0).length),
   };
-  return { result, all, frames, events, bursts };
+  return {
+    result,
+    all,
+    frames,
+    events,
+    bursts,
+    show,
+    hits,
+    broken,
+    wreck,
+    rule,
+  };
 }

@@ -13,6 +13,19 @@ scene.add(new T.HemisphereLight(0xfff9ed, 0x8983bb, 1.9));
 let sun = new T.DirectionalLight(0xffebc8, 2.2);
 sun.position.set(-10, 22, 10);
 scene.add(sun);
+sun.castShadow = true;
+Object.assign(sun.shadow.camera, {
+  left: -19,
+  right: 19,
+  bottom: -17,
+  top: 17,
+  near: 1,
+  far: 58,
+});
+sun.shadow.camera.updateProjectionMatrix();
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.normalBias = 0.048;
+sun.shadow.bias = -0.00045;
 const blue = 0x2a97ff,
   red = 0xff4860,
   ink = 0x252345,
@@ -56,6 +69,7 @@ const mat = new T.MeshLambertMaterial({ flatShading: true }),
 function batch(limit, material = mat, kinds = shapes) {
   const collection = kinds.map((geo) => {
     let m = new T.InstancedMesh(geo, material, limit);
+    m.castShadow = m.receiveShadow = material === mat;
     m.count = 0;
     m.frustumCulled = false;
     scene.add(m);
@@ -108,17 +122,42 @@ let theme,
 const grass = [
   0x85c954, 0xc7ae78, 0xb5def5, 0xf4bc66, 0x704b66, 0x65a855, 0x92cd94,
   0xe5ad68, 0xd0a76d, 0x507795, 0x87bf76, 0xafa4da, 0xde8954, 0xd9ba8c,
-  0x91c571, 0xe6f2f8, 0x55474f, 0x6fbf4a, 0x8cc66a, 0x5f8f5a, 0x3f9a4a, 0xb8b6c4,
+  0x91c571, 0xe6f2f8, 0x55474f, 0x6fbf4a, 0x8cc66a, 0x5f8f5a, 0x3f9a4a,
+  0xb8b6c4,
 ];
 // Mood for maps 15+: sky behind the field and the sun's colour and strength.
 const skies = {
-  15: ["radial-gradient(ellipse at 60% 80%,#f4fbff 0%,#bfe3f5 40%,#7aa6d6)", 0xeaf6ff, 2.3],
-  16: ["radial-gradient(ellipse at 60% 85%,#ff9a3c 0%,#a3324a 38%,#2b1630)", 0xff9a5c, 2.4],
+  15: [
+    "radial-gradient(ellipse at 60% 80%,#f4fbff 0%,#bfe3f5 40%,#7aa6d6)",
+    0xeaf6ff,
+    2.3,
+  ],
+  16: [
+    "radial-gradient(ellipse at 60% 85%,#ff9a3c 0%,#a3324a 38%,#2b1630)",
+    0xff9a5c,
+    2.4,
+  ],
   17: ["linear-gradient(#6f7c96,#aab7c9 60%,#c7d1dc)", 0xdfe6f0, 1.6],
-  18: ["radial-gradient(ellipse at 60% 80%,#ffe7b0 0%,#9fd3f0 45%,#5aa0d8)", 0xfff0d0, 2.3],
-  19: ["radial-gradient(ellipse at 50% 70%,#6b6f9a 0%,#3a3d63 45%,#1b1c35)", 0xb7c2ff, 1.5],
-  20: ["radial-gradient(ellipse at 60% 80%,#f6ffb0 0%,#77c08a 40%,#2d6b56)", 0xfff3c2, 2.1],
-  21: ["radial-gradient(ellipse at 50% 60%,#3a3f74 0%,#15173a 50%,#07081a)", 0xdde6ff, 2.5],
+  18: [
+    "radial-gradient(ellipse at 60% 80%,#ffe7b0 0%,#9fd3f0 45%,#5aa0d8)",
+    0xfff0d0,
+    2.3,
+  ],
+  19: [
+    "radial-gradient(ellipse at 50% 70%,#6b6f9a 0%,#3a3d63 45%,#1b1c35)",
+    0xb7c2ff,
+    1.5,
+  ],
+  20: [
+    "radial-gradient(ellipse at 60% 80%,#f6ffb0 0%,#77c08a 40%,#2d6b56)",
+    0xfff3c2,
+    2.1,
+  ],
+  21: [
+    "radial-gradient(ellipse at 50% 60%,#3a3f74 0%,#15173a 50%,#07081a)",
+    0xdde6ff,
+    2.5,
+  ],
 };
 function tree(x, z, h, t) {
   const p = land.put,
@@ -127,24 +166,77 @@ function tree(x, z, h, t) {
     // charred tree with glowing tips
     p(bark, x, 0.7 * h, z, 0.14 * h, 1.4 * h, 0.14 * h, 4);
     for (let i of [-1, 1]) {
-      p(bark, x + i * 0.22 * h, 1.15 * h, z, 0.07 * h, 0.6 * h, 0.07 * h, 4, -i * 0.7);
-      p(0xff7a2f, x + i * 0.42 * h, 1.36 * h, z, 0.06 * h, 0.06 * h, 0.06 * h, 2);
+      p(
+        bark,
+        x + i * 0.22 * h,
+        1.15 * h,
+        z,
+        0.07 * h,
+        0.6 * h,
+        0.07 * h,
+        4,
+        -i * 0.7,
+      );
+      p(
+        0xff7a2f,
+        x + i * 0.42 * h,
+        1.36 * h,
+        z,
+        0.06 * h,
+        0.06 * h,
+        0.06 * h,
+        2,
+      );
     }
     return;
   }
   if (t === 20) {
     // palm: segmented curved trunk and drooping fronds
-    for (let j = 0; j < 5; j++) p(j % 2 ? 0x8a6a45 : 0x76583a, x + j * 0.04 * h, (0.3 + j * 0.42) * h, z, 0.15 * h, 0.44 * h, 0.15 * h, 4, -0.08);
+    for (let j = 0; j < 5; j++)
+      p(
+        j % 2 ? 0x8a6a45 : 0x76583a,
+        x + j * 0.04 * h,
+        (0.3 + j * 0.42) * h,
+        z,
+        0.15 * h,
+        0.44 * h,
+        0.15 * h,
+        4,
+        -0.08,
+      );
     for (let j = 0; j < 7; j++) {
       let a = (j / 7) * Math.PI * 2;
-      p(j % 2 ? 0x2f8f4a : 0x46a85a, x + 0.2 * h + Math.cos(a) * 0.45 * h, 2.15 * h, z + Math.sin(a) * 0.45 * h, 0.9 * h, 0.06 * h, 0.22 * h, 8, 0.45, -a);
+      p(
+        j % 2 ? 0x2f8f4a : 0x46a85a,
+        x + 0.2 * h + Math.cos(a) * 0.45 * h,
+        2.15 * h,
+        z + Math.sin(a) * 0.45 * h,
+        0.9 * h,
+        0.06 * h,
+        0.22 * h,
+        8,
+        0.45,
+        -a,
+      );
     }
     p(0x6b4a2a, x + 0.2 * h, 2.05 * h, z, 0.12 * h, 0.12 * h, 0.12 * h, 2);
     return;
   }
   const snowy = t === 2 || t === 15,
-    leaf = snowy ? 0x2d6e5a : t === 12 ? 0xffaf34 : t === 19 ? 0x2a5a48 : 0x278262,
-    leaf2 = snowy ? 0x3f8a6c : t === 12 ? 0xffc35e : t === 19 ? 0x37715a : 0x4ba35a;
+    leaf = snowy
+      ? 0x2d6e5a
+      : t === 12
+        ? 0xffaf34
+        : t === 19
+          ? 0x2a5a48
+          : 0x278262,
+    leaf2 = snowy
+      ? 0x3f8a6c
+      : t === 12
+        ? 0xffc35e
+        : t === 19
+          ? 0x37715a
+          : 0x4ba35a;
   p(bark, x, 0.45 * h, z, 0.14 * h, 0.9 * h, 0.14 * h, 4);
   p(shade(bark, 0.2, ink), x, 0.05 * h, z, 0.24 * h, 0.1 * h, 0.24 * h, 4);
   [
@@ -153,12 +245,35 @@ function tree(x, z, h, t) {
     [2.0, 0.48, 0.85, leaf],
   ].forEach(([y, w, hh, c], i) => {
     p(c, x, y * h, z, w * h, hh * h, w * h, 3, 0, i * 0.4);
-    if (snowy) p(white, x, (y + 0.2) * h, z, w * 0.55 * h, hh * 0.45 * h, w * 0.55 * h, 3, 0, i * 0.4);
+    if (snowy)
+      p(
+        white,
+        x,
+        (y + 0.2) * h,
+        z,
+        w * 0.55 * h,
+        hh * 0.45 * h,
+        w * 0.55 * h,
+        3,
+        0,
+        i * 0.4,
+      );
   });
 }
 function rockAt(x, z, r, c, y = 0.24) {
   land.put(c, x, y, z, r, r * 1.15, r, 7, 0.2, x * 3.1 + z);
-  land.put(shade(c, 0.25, ink), x + r * 0.55, 0.08, z + r * 0.3, r * 0.35, r * 0.3, r * 0.35, 7, 0, z);
+  land.put(
+    shade(c, 0.25, ink),
+    x + r * 0.55,
+    0.08,
+    z + r * 0.3,
+    r * 0.35,
+    r * 0.3,
+    r * 0.35,
+    7,
+    0,
+    z,
+  );
 }
 function house(x, z, h, c) {
   let p = land.put;
@@ -175,7 +290,18 @@ function zone(o, id) {
     p(0xe8f8ff, x - r * 0.2, 0.024, z - r * 0.15, r * 0.55, 0.01, r * 0.4, 4);
     for (let j = 0; j < 7; j++) {
       let a = j * 0.9 + x;
-      p(0x8fc4dd, x + Math.cos(a) * r * 0.45, 0.03, z + Math.sin(a) * r * 0.45, r * 0.7, 0.006, 0.03, 0, 0, a);
+      p(
+        0x8fc4dd,
+        x + Math.cos(a) * r * 0.45,
+        0.03,
+        z + Math.sin(a) * r * 0.45,
+        r * 0.7,
+        0.006,
+        0.03,
+        0,
+        0,
+        a,
+      );
     }
   }
   if (k === "lava") {
@@ -184,18 +310,56 @@ function zone(o, id) {
     p(0xffb84a, x, 0.06, z, r * 0.6, 0.05, r * 0.6, 4);
     for (let j = 0; j < 10; j++) {
       let a = (j / 10) * Math.PI * 2;
-      p(0x2d2630, x + Math.cos(a) * r * 1.05, 0.12, z + Math.sin(a) * r * 1.05, 0.22, 0.2, 0.22, 7, j);
+      p(
+        0x2d2630,
+        x + Math.cos(a) * r * 1.05,
+        0.12,
+        z + Math.sin(a) * r * 1.05,
+        0.22,
+        0.2,
+        0.22,
+        7,
+        j,
+      );
     }
-    for (let j = 0; j < 4; j++) p(0x3b2b2b, x + Math.cos(j * 1.9) * r * 0.5, 0.08, z + Math.sin(j * 1.9) * r * 0.5, 0.25, 0.04, 0.18, 8, 0, j);
+    for (let j = 0; j < 4; j++)
+      p(
+        0x3b2b2b,
+        x + Math.cos(j * 1.9) * r * 0.5,
+        0.08,
+        z + Math.sin(j * 1.9) * r * 0.5,
+        0.25,
+        0.04,
+        0.18,
+        8,
+        0,
+        j,
+      );
   }
   if (k === "mud") {
     p(0x6e4c32, x, 0.012, z, r, 0.02, r * 0.85, 4);
-    for (let j = 0; j < 5; j++) p(j % 2 ? 0x5a3c26 : 0x84603f, x + Math.cos(j * 1.3) * r * 0.5, 0.028, z + Math.sin(j * 1.3) * r * 0.45, r * 0.3, 0.012, r * 0.24, 4);
+    for (let j = 0; j < 5; j++)
+      p(
+        j % 2 ? 0x5a3c26 : 0x84603f,
+        x + Math.cos(j * 1.3) * r * 0.5,
+        0.028,
+        z + Math.sin(j * 1.3) * r * 0.45,
+        r * 0.3,
+        0.012,
+        r * 0.24,
+        4,
+      );
     p(0x8db7c9, x + r * 0.2, 0.034, z - r * 0.2, r * 0.22, 0.005, r * 0.16, 4);
   }
   if (k === "pit") {
     // stepped rings fake the depth of the drop
-    [[1, 0x5a5046], [0.93, 0x3a3242], [0.8, 0x221d33], [0.62, 0x15122a], [0.4, 0x0b0918]].forEach(([f, c], j) =>
+    [
+      [1, 0x5a5046],
+      [0.93, 0x3a3242],
+      [0.8, 0x221d33],
+      [0.62, 0x15122a],
+      [0.4, 0x0b0918],
+    ].forEach(([f, c], j) =>
       p(c, x, 0.012 + j * 0.004, z, r * f, 0.02, r * f, 4),
     );
     for (let j = 0; j < 22; j++) {
@@ -214,7 +378,11 @@ function zone(o, id) {
     }
   }
 }
-export function ground(id, stage, team = 0, game = 0) {
+export function ground(id, stage, team = 0, game = 0, wreck = [], broken = []) {
+  damageKey = 0;
+  lighting = -1;
+  scene.children[0].intensity = 1.9;
+  renderer.shadowMap.enabled = quality === 1 && stage === "play";
   let mood = skies[id];
   document.body.style.background = mood && stage !== "home" ? mood[0] : "";
   sun.color.set(mood && stage !== "home" ? mood[1] : 0xffebc8);
@@ -256,6 +424,7 @@ export function ground(id, stage, team = 0, game = 0) {
     }
   if (arena.river)
     for (let z of arena.lanes) {
+      if (broken.some((e) => e.z === z)) continue;
       for (let i = -3; i <= 3; i++)
         p(i % 2 ? 0xc68558 : 0xe2ab68, i * 0.44, 0.025, z, 0.4, 0.15, 2.7);
       for (let i of [-1, 1])
@@ -264,6 +433,20 @@ export function ground(id, stage, team = 0, game = 0) {
     }
   if (stage !== "home") {
     for (let o of arena.blocks) {
+      if (wreck.some((e) => e.x === o.x && e.z === o.z)) continue;
+      if (stage === "play" && id === 0) {
+        for (let k of [-1, 1])
+          p(0x90552d, o.x + k * 0.46, 0.39, o.z, 0.14, 0.77, 0.17);
+        p(0xf7b767, o.x, 0.78, o.z, 1.29, 0.14, 0.74);
+        p(0x426783, o.x, 0.96, o.z, 0.57, 0.23, 0.4);
+        continue;
+      }
+      if (stage === "play" && id === 7) {
+        for (let k = -1; k <= 1; k++)
+          p(0xffd992, o.x, 0.55, o.z + k * 0.53, 0.17, 1.1, 0.41);
+        p(0x90552d, o.x, 0.64, o.z, 0.25, 0.2, 1.65);
+        continue;
+      }
       if ([1, 10, 11].includes(id)) house(o.x, o.z, 1.6, 0xe15d51);
       else if (id === 5) tree(o.x, o.z, 1.4, id);
       else if (id === 20) {
@@ -271,7 +454,17 @@ export function ground(id, stage, team = 0, game = 0) {
         p(0xb7ad94, o.x, 0.75, o.z, o.r * 0.8, 1.5, o.r * 0.8, 4);
         p(0xcfc5aa, o.x, 0.05, o.z, o.r * 1.1, 0.12, o.r * 1.1, 8);
         p(0xcfc5aa, o.x + 0.1, 1.6, o.z, o.r * 0.95, 0.2, o.r * 0.95, 0, 0.18);
-        for (let j = 0; j < 4; j++) p(0x3f9a4a, o.x + Math.cos(j * 1.6) * o.r * 0.82, 0.3 + j * 0.32, o.z + Math.sin(j * 1.6) * o.r * 0.82, 0.14, 0.22, 0.14, 2);
+        for (let j = 0; j < 4; j++)
+          p(
+            0x3f9a4a,
+            o.x + Math.cos(j * 1.6) * o.r * 0.82,
+            0.3 + j * 0.32,
+            o.z + Math.sin(j * 1.6) * o.r * 0.82,
+            0.14,
+            0.22,
+            0.14,
+            2,
+          );
       } else if (id === 21) {
         p(0xdfe3ee, o.x, 0, o.z, o.r, o.r * 0.9, o.r, 2);
         p(0x7fd6ff, o.x, 0.4, o.z, o.r * 1.01, 0.12, o.r * 1.01, 4);
@@ -282,8 +475,20 @@ export function ground(id, stage, team = 0, game = 0) {
         p(0xc9c9d6, o.x, 1.5, o.z, 0.04, 1.6, 0.04, 4);
         p(gold, o.x, 2.32, o.z, 0.08, 0.08, 0.08, 2);
       } else
-        rockAt(o.x, o.z, o.r, id === 3 ? 0xac7846 : id === 15 ? 0xbfe2f2 : id === 16 ? 0x2d2630 : 0x777d85);
-      if (id === 16) p(0xff6a2a, o.x, 0.5, o.z + o.r * 0.6, 0.05, 0.6, 0.04, 0, 0.4);
+        rockAt(
+          o.x,
+          o.z,
+          o.r,
+          id === 3
+            ? 0xac7846
+            : id === 15
+              ? 0xbfe2f2
+              : id === 16
+                ? 0x2d2630
+                : 0x777d85,
+        );
+      if (id === 16)
+        p(0xff6a2a, o.x, 0.5, o.z + o.r * 0.6, 0.05, 0.6, 0.04, 0, 0.4);
     }
     for (let o of arena.zones || []) zone(o, id);
     // tufts and pebbles scattered across the field
@@ -291,23 +496,60 @@ export function ground(id, stage, team = 0, game = 0) {
       for (let j = 0; j < 70; j++) {
         let x = ((j * 9.73) % 28) - 14,
           z = ((j * 5.17) % 15) - 7.5;
-        if ([...(arena.zones || []), ...arena.blocks].some((o) => (x - o.x) ** 2 + (z - o.z) ** 2 < (o.r + 0.3) ** 2)) continue;
+        if (
+          [...(arena.zones || []), ...arena.blocks].some(
+            (o) => (x - o.x) ** 2 + (z - o.z) ** 2 < (o.r + 0.3) ** 2,
+          )
+        )
+          continue;
         let y = stage === "deploy" ? 0 : elevation(id, x, z);
         p(shade(g, 0.22, ink), x, y + 0.08, z, 0.07, 0.2, 0.07, 3, 0.2, j);
-        p(shade(g, 0.12, ink), x + 0.09, y + 0.06, z + 0.03, 0.05, 0.14, 0.05, 3, -0.3, j);
-        if (j % 6 === 0) p([0xfff1a8, 0xff9fc2, white][j % 3], x - 0.05, y + 0.17, z, 0.05, 0.05, 0.05, 2);
+        p(
+          shade(g, 0.12, ink),
+          x + 0.09,
+          y + 0.06,
+          z + 0.03,
+          0.05,
+          0.14,
+          0.05,
+          3,
+          -0.3,
+          j,
+        );
+        if (j % 6 === 0)
+          p(
+            [0xfff1a8, 0xff9fc2, white][j % 3],
+            x - 0.05,
+            y + 0.17,
+            z,
+            0.05,
+            0.05,
+            0.05,
+            2,
+          );
       }
     if (id === 16 || id === 21)
       for (let j = 0; j < 24; j++) {
         let x = ((j * 9.73) % 26) - 13,
           z = ((j * 5.17) % 14) - 7;
-        if (id === 21) p(0x9895a8, x, 0.01, z, 0.35 + (j % 3) * 0.15, 0.08, 0.35 + (j % 3) * 0.15, 5);
+        if (id === 21)
+          p(
+            0x9895a8,
+            x,
+            0.01,
+            z,
+            0.35 + (j % 3) * 0.15,
+            0.08,
+            0.35 + (j % 3) * 0.15,
+            5,
+          );
         else p(0x2d2630, x, 0.06, z, 0.12, 0.1, 0.12, 7, j);
       }
     if (id === 17)
       for (let i of [-1, 1]) {
         // goal posts at each end of the oval
-        for (let v of [-1.2, 1.2]) p(white, i * 14.4, 1.6, v, 0.07, 3.2, 0.07, 4);
+        for (let v of [-1.2, 1.2])
+          p(white, i * 14.4, 1.6, v, 0.07, 3.2, 0.07, 4);
         p(white, i * 14.4, 1.2, 0, 0.07, 2.4, 0.07, 4, Math.PI / 2);
       }
   }
@@ -324,10 +566,31 @@ export function ground(id, stage, team = 0, game = 0) {
         } else p(0x9895a8, x, 0.1, z, 0.45, 0.35, 0.45, 7, j);
       } else if (id === 17 && i > 0 && j > 1 && j < 12) {
         // grandstand
-        for (let k = 0; k < 3; k++) p(k % 2 ? 0xd9dde6 : 0xc0c6d4, x, 0.2 + k * 0.3, z + k * 0.35, 1.9, 0.3, 0.4);
+        for (let k = 0; k < 3; k++)
+          p(
+            k % 2 ? 0xd9dde6 : 0xc0c6d4,
+            x,
+            0.2 + k * 0.3,
+            z + k * 0.35,
+            1.9,
+            0.3,
+            0.4,
+          );
       } else if (i < 0 || j < 2 || j > 11)
         tree(x, z, 0.58 + ((j * 17) % 7) * 0.12, id);
-      else p(id === 15 ? 0xe6f2f8 : 0x4c8d66, x, 0.15, z, 0.5, 0.38, 0.53, 7, 0, j);
+      else
+        p(
+          id === 15 ? 0xe6f2f8 : 0x4c8d66,
+          x,
+          0.15,
+          z,
+          0.5,
+          0.38,
+          0.53,
+          7,
+          0,
+          j,
+        );
     }
     for (let z of [-6, 0, 6]) {
       p(ink, i * 15, 1.3, z, 0.1, 3, 0.11);
@@ -366,9 +629,27 @@ const PM = new T.Matrix4(),
   S = new T.Vector3(),
   D = new T.Vector3();
 const accents = [
-  gold, cream, 0x91edbd, 0xff9955, white, 0x91ddfd, 0xde8aff, 0x92e0a2,
-  0xefa84b, 0xfbc46d, 0x60fff2, gold, 0xcdff75, 0xffcf42, 0xf9a5d6, 0xffcc44,
-  0xfbbaff, 0xd8dde6, 0x7dffb0, 0xc9b8ff, 0xffe066,
+  gold,
+  cream,
+  0x91edbd,
+  0xff9955,
+  white,
+  0x91ddfd,
+  0xde8aff,
+  0x92e0a2,
+  0xefa84b,
+  0xfbc46d,
+  0x60fff2,
+  gold,
+  0xcdff75,
+  0xffcf42,
+  0xf9a5d6,
+  0xffcc44,
+  0xfbbaff,
+  0xd8dde6,
+  0x7dffb0,
+  0xc9b8ff,
+  0xffe066,
 ];
 const steel = 0xdfe6ee,
   wood = 0x8a5a3c,
@@ -391,7 +672,20 @@ function frame(x, y, z, yaw, pitch, roll, k) {
     S.set(k, k, k),
   );
 }
-function part(c, dx, dy, dz, w, h, d, type = 0, rx = 0, ry = 0, rz = 0, into = folk) {
+function part(
+  c,
+  dx,
+  dy,
+  dz,
+  w,
+  h,
+  d,
+  type = 0,
+  rx = 0,
+  ry = 0,
+  rz = 0,
+  into = folk,
+) {
   LM.compose(
     V.set(dx, dy, dz),
     Q.setFromEuler(E.set(rx, ry, rz, "XYZ")),
@@ -408,7 +702,11 @@ function limb(c, px, py, pz, w, len, d, rx, rz = 0, type = 6, start = 0) {
     dz = D.z,
     m = start + len / 2;
   part(c, px + dx * m, py + dy * m, pz + dz * m, w, len, d, type, rx, 0, rz);
-  return [px + dx * (start + len), py + dy * (start + len), pz + dz * (start + len)];
+  return [
+    px + dx * (start + len),
+    py + dy * (start + len),
+    pz + dz * (start + len),
+  ];
 }
 // Weapons point along the forearm, turned forward by a quarter turn.
 const tool = (c, at, rx, rz, len, w, d = w, type = 0, start = 0) =>
@@ -444,22 +742,80 @@ function weapon(u, hand, rx, rz, c, accent, pose, left = false) {
     if (r === 22) {
       spike(ice, tip, rx + 0.2, rz, 0.34, 0.12);
       for (let i of [-1, 1])
-        part(ice, tip[0] + i * 0.08, tip[1] - 0.02, tip[2], 0.05, 0.18, 0.05, 3, 0, 0, i * 0.6);
+        part(
+          ice,
+          tip[0] + i * 0.08,
+          tip[1] - 0.02,
+          tip[2],
+          0.05,
+          0.18,
+          0.05,
+          3,
+          0,
+          0,
+          i * 0.6,
+        );
     } else if (r === 23) {
       part(0x9fe8ff, tip[0], tip[1] + 0.08, tip[2], 0.18, 0.18, 0.18, 2);
-      part(gold, tip[0], tip[1] + 0.08, tip[2], 0.17, 0.17, 0.17, 5, 0.3 + t * 0.003);
+      part(
+        gold,
+        tip[0],
+        tip[1] + 0.08,
+        tip[2],
+        0.17,
+        0.17,
+        0.17,
+        5,
+        0.3 + t * 0.003,
+      );
     } else {
-      gem(r === 3 ? 0x69ff9e : r === 6 ? gold : r === 7 ? 0xc77dff : zap, [tip[0], tip[1] + 0.05, tip[2]], 0.17);
-      part(accent, tip[0], tip[1] + 0.05, tip[2], 0.16, 0.16, 0.16, 5, t * 0.004);
+      gem(
+        r === 3 ? 0x69ff9e : r === 6 ? gold : r === 7 ? 0xc77dff : zap,
+        [tip[0], tip[1] + 0.05, tip[2]],
+        0.17,
+      );
+      part(
+        accent,
+        tip[0],
+        tip[1] + 0.05,
+        tip[2],
+        0.16,
+        0.16,
+        0.16,
+        5,
+        t * 0.004,
+      );
     }
   } else if (r === 4) {
     tool(wood, hand, rx, rz, 0.78, 0.06, 0.06, 4, -0.1);
     let tip = tool(ink, hand, rx, rz, 0.001, 0.01, 0.01, 0, 0.62);
-    part(0x6d7280, tip[0], tip[1], tip[2], 0.44, 0.28, 0.28, 8, rx, 0, Math.PI / 2);
+    part(
+      0x6d7280,
+      tip[0],
+      tip[1],
+      tip[2],
+      0.44,
+      0.28,
+      0.28,
+      8,
+      rx,
+      0,
+      Math.PI / 2,
+    );
     part(accent, tip[0], tip[1], tip[2], 0.46, 0.08, 0.3, 0, rx);
   } else if (r === 5 || r === 24) {
     tool(ink, hand, rx, rz, 0.1, 0.06, 0.06, 4);
-    let tip = tool(r === 24 ? 0xd7b8ff : steel, hand, rx, rz, 0.26, 0.07, 0.03, 0, 0.08);
+    let tip = tool(
+      r === 24 ? 0xd7b8ff : steel,
+      hand,
+      rx,
+      rz,
+      0.26,
+      0.07,
+      0.03,
+      0,
+      0.08,
+    );
     spike(r === 24 ? 0xd7b8ff : steel, tip, rx, rz, 0.1, 0.05);
   } else if (r === 16) {
     tool(ink, hand, rx, rz, 0.16, 0.06, 0.06, 4);
@@ -472,36 +828,112 @@ function weapon(u, hand, rx, rz, c, accent, pose, left = false) {
     part(steel, tip[0], tip[1], tip[2], 0.05, 0.32, 0.24, 8, rx, 0, rz);
   } else if (r === 25) {
     if (pose.swing > 0.05) return; // the yo-yo is out on its string
-    for (let i of [-1, 1]) part(i < 0 ? accent : c, hand[0] + i * 0.04, hand[1] - 0.12, hand[2], 0.13, 0.04, 0.13, 4, 0, 0, Math.PI / 2);
+    for (let i of [-1, 1])
+      part(
+        i < 0 ? accent : c,
+        hand[0] + i * 0.04,
+        hand[1] - 0.12,
+        hand[2],
+        0.13,
+        0.04,
+        0.13,
+        4,
+        0,
+        0,
+        Math.PI / 2,
+      );
   } else if (r === 26) {
     let tip = tool(white, hand, rx, rz, 0.5, 0.04, 0.04, 4, -0.05);
-    part(0xff5fa2, tip[0], tip[1], tip[2], 0.26, 0.05, 0.26, 4, Math.PI / 2 + rx);
-    part(white, tip[0], tip[1], tip[2] + 0.03, 0.17, 0.17, 0.17, 5, Math.PI / 2 + rx + t * 0.01);
+    part(
+      0xff5fa2,
+      tip[0],
+      tip[1],
+      tip[2],
+      0.26,
+      0.05,
+      0.26,
+      4,
+      Math.PI / 2 + rx,
+    );
+    part(
+      white,
+      tip[0],
+      tip[1],
+      tip[2] + 0.03,
+      0.17,
+      0.17,
+      0.17,
+      5,
+      Math.PI / 2 + rx + t * 0.01,
+    );
   } else if (r === 27) {
     if (pose.swing > 0.2) return;
     part(0x6bbf3a, hand[0], hand[1] - 0.05, hand[2], 0.22, 0.22, 0.22, 2);
     part(ink, hand[0], hand[1] + 0.08, hand[2], 0.06, 0.06, 0.06, 4);
-    part(0xb6ff7a, hand[0], hand[1] + 0.16, hand[2], 0.05, 0.05, 0.05, 1, t * 0.05);
+    part(
+      0xb6ff7a,
+      hand[0],
+      hand[1] + 0.16,
+      hand[2],
+      0.05,
+      0.05,
+      0.05,
+      1,
+      t * 0.05,
+    );
   } else if (r === 28) {
     part(stone, hand[0], hand[1], hand[2], 0.32, 0.3, 0.32, 7, t * 0.0002);
   } else if (r === 29 && left) {
     part(0xa8743f, hand[0], hand[1] + 0.08, hand[2] + 0.06, 0.3, 0.38, 0.03, 8);
     part(white, hand[0], hand[1] + 0.06, hand[2] + 0.08, 0.24, 0.28, 0.02);
-    for (let j = 0; j < 3; j++) part(0x7a86a8, hand[0], hand[1] + 0.13 - j * 0.07, hand[2] + 0.095, 0.16, 0.015, 0.01);
+    for (let j = 0; j < 3; j++)
+      part(
+        0x7a86a8,
+        hand[0],
+        hand[1] + 0.13 - j * 0.07,
+        hand[2] + 0.095,
+        0.16,
+        0.015,
+        0.01,
+      );
   }
 }
 function hat(style, head, c, accent, pose, r) {
   const t = pose.t;
   if (style === 0)
-    for (let i of [-1, 0, 1]) part(gold, 0.21 * i, head + 0.5, 0, 0.135, 0.34, 0.135, 3);
+    for (let i of [-1, 0, 1])
+      part(gold, 0.21 * i, head + 0.5, 0, 0.135, 0.34, 0.135, 3);
   if (style === 1) {
     part(accent, 0, head + 0.2, 0, 0.42, 0.09, 0.38, 4);
-    for (let j = 0; j < 2; j++) part(accent, 0.04 * j, head + 0.18 - j * 0.05, -0.32 - j * 0.12, 0.1, 0.08, 0.3, 8, -0.5 - j * 0.3);
+    for (let j = 0; j < 2; j++)
+      part(
+        accent,
+        0.04 * j,
+        head + 0.18 - j * 0.05,
+        -0.32 - j * 0.12,
+        0.1,
+        0.08,
+        0.3,
+        8,
+        -0.5 - j * 0.3,
+      );
   }
   if (style === 2)
     for (let i of [-1, 1]) {
       part(white, i * 0.3, head + 0.4, 0, 0.13, 0.28, 0.13, 3, 0, 0, -i * 0.6);
-      part(white, i * 0.42, head + 0.56, 0, 0.08, 0.22, 0.08, 3, 0, 0, -i * 1.05);
+      part(
+        white,
+        i * 0.42,
+        head + 0.56,
+        0,
+        0.08,
+        0.22,
+        0.08,
+        3,
+        0,
+        0,
+        -i * 1.05,
+      );
     }
   if (style === 3) {
     part(c, 0, head + 0.25, 0, 0.47, 0.05, 0.47, 4);
@@ -512,7 +944,17 @@ function hat(style, head, c, accent, pose, r) {
   if (style === 4) {
     part(ink, 0, head + 0.06, 0.05, 0.42, 0.07, 0.36, 4);
     for (let i of [-1, 1]) {
-      part(0x4b5163, i * 0.12, head + 0.06, 0.2, 0.15, 0.13, 0.08, 4, Math.PI / 2);
+      part(
+        0x4b5163,
+        i * 0.12,
+        head + 0.06,
+        0.2,
+        0.15,
+        0.13,
+        0.08,
+        4,
+        Math.PI / 2,
+      );
       part(zap, i * 0.12, head + 0.06, 0.24, 0.11, 0.09, 0.03, 4, Math.PI / 2);
     }
   }
@@ -521,16 +963,40 @@ function hat(style, head, c, accent, pose, r) {
     part(0x26305a, 0, head + 0.17, 0.2, 0.36, 0.04, 0.22, 8);
     part(gold, 0, head + 0.29, 0.21, 0.1, 0.1, 0.03, 2);
   }
-  if (style === 6) part(gold, 0, head + 0.5 + Math.sin(t * 0.004) * 0.04, 0, 0.3, 0.3, 0.3, 5);
+  if (style === 6)
+    part(gold, 0, head + 0.5 + Math.sin(t * 0.004) * 0.04, 0, 0.3, 0.3, 0.3, 5);
   if (style === 7)
     for (let j = 0; j < 7; j++) {
       let a = (j / 7) * Math.PI * 2;
-      part([0xff5fa2, 0x7de3ff, 0xffe066][j % 3], Math.cos(a) * 0.15, head + 0.32, Math.sin(a) * 0.15 - 0.03, 0.1, 0.3, 0.1, 3, Math.sin(a) * 0.6, 0, -Math.cos(a) * 0.6);
+      part(
+        [0xff5fa2, 0x7de3ff, 0xffe066][j % 3],
+        Math.cos(a) * 0.15,
+        head + 0.32,
+        Math.sin(a) * 0.15 - 0.03,
+        0.1,
+        0.3,
+        0.1,
+        3,
+        Math.sin(a) * 0.6,
+        0,
+        -Math.cos(a) * 0.6,
+      );
     }
   if (style === 8) {
     part(0x5d6470, 0, head - 0.06, 0.16, 0.34, 0.24, 0.16, 2);
     part(ink, 0, head - 0.12, 0.3, 0.1, 0.1, 0.12, 4, Math.PI / 2);
-    for (let i of [-1, 1]) part(0x9fe8b0, i * 0.11, head + 0.05, 0.24, 0.1, 0.1, 0.04, 4, Math.PI / 2);
+    for (let i of [-1, 1])
+      part(
+        0x9fe8b0,
+        i * 0.11,
+        head + 0.05,
+        0.24,
+        0.1,
+        0.1,
+        0.04,
+        4,
+        Math.PI / 2,
+      );
   }
   if (style === 9) {
     part(stone, 0, head + 0.17, 0.05, 0.46, 0.2, 0.38, 7, 0.2);
@@ -555,7 +1021,11 @@ function body(u, c, accent, pose, lift = 0) {
     part(accent, 0, 0.12 + y0, 0, 0.5, 0.05, 0.46, 4);
   } else
     for (let i of [-1, 1]) {
-      let rx = pose.seat ? -1.35 : pose.act & 1 ? -0.6 + i * 0.4 : i * walk + flail * i,
+      let rx = pose.seat
+          ? -1.35
+          : pose.act & 1
+            ? -0.6 + i * 0.4
+            : i * walk + flail * i,
         rz = pose.seat ? i * 0.35 : 0;
       let foot = limb(ink, i * 0.145, 0.44 + y0, 0, 0.17, 0.34, 0.2, rx, rz);
       part(c, foot[0], foot[1] + 0.03, foot[2] + 0.05, 0.22, 0.15, 0.32, 2);
@@ -570,29 +1040,51 @@ function body(u, c, accent, pose, lift = 0) {
   part(accent, 0, 0.82 + y0, 0.13, 0.26, 0.08, 0.06, 8);
   if (armoured.has(r))
     for (let i of [-1, 1]) {
-      part(r === 28 ? stone : accent, i * 0.3, 0.92 + y0, 0, 0.22, 0.14, 0.24, r === 28 ? 7 : 2);
+      part(
+        r === 28 ? stone : accent,
+        i * 0.3,
+        0.92 + y0,
+        0,
+        0.22,
+        0.14,
+        0.24,
+        r === 28 ? 7 : 2,
+      );
       part(gold, i * 0.3, 0.98 + y0, 0, 0.06, 0.06, 0.06, 1);
     }
   if (caped.has(r) || r === 23) {
-    let sway = 0.15 + (pose.move ? 0.25 : 0) + Math.sin(pose.t * 0.005 + u.id) * 0.06;
+    let sway =
+      0.15 + (pose.move ? 0.25 : 0) + Math.sin(pose.t * 0.005 + u.id) * 0.06;
     part(dark, 0, 0.66 + y0, -0.2 - sway * 0.15, 0.46, 0.64, 0.05, 8, sway);
   }
   if (r === 3 || r === 23) {
     part(white, 0, 0.7 + y0, 0.15, 0.08, 0.24, 0.04);
     part(white, 0, 0.72 + y0, 0.15, 0.24, 0.08, 0.04);
   }
-  if (r === 29) part(0xff7a2f, 0, 0.72 + y0, 0.02, 0.08, 0.58, 0.32, 0, 0, 0, 0.75);
+  if (r === 29)
+    part(0xff7a2f, 0, 0.72 + y0, 0.02, 0.08, 0.58, 0.32, 0, 0, 0, 0.75);
   if (r === 20) {
     part(0x4b5163, 0, 0.78 + y0, -0.2, 0.3, 0.36, 0.16, 8);
     part(0xd68a3a, 0, 1.08 + y0, -0.22, 0.07, 0.42, 0.07, 4);
     let spark = 0.16 + 0.05 * Math.sin(pose.t * 0.05);
     part(zap, 0, 1.32 + y0, -0.22, spark, spark, spark, 1, pose.t * 0.01);
-    for (let j = 0; j < 3; j++) part(0xd68a3a, 0, 0.95 + j * 0.11 + y0, -0.22, 0.2, 0.2, 0.2, 5);
+    for (let j = 0; j < 3; j++)
+      part(0xd68a3a, 0, 0.95 + j * 0.11 + y0, -0.22, 0.2, 0.2, 0.2, 5);
   }
   if (r === 24) {
     // imp tail
     for (let j = 0; j < 4; j++)
-      part(c, Math.sin(pose.t * 0.006 + j) * 0.06, 0.55 + y0 + j * 0.06, -0.2 - j * 0.1, 0.06, 0.06, 0.12, 6, 0.8);
+      part(
+        c,
+        Math.sin(pose.t * 0.006 + j) * 0.06,
+        0.55 + y0 + j * 0.06,
+        -0.2 - j * 0.1,
+        0.06,
+        0.06,
+        0.12,
+        6,
+        0.8,
+      );
     spike(c, [0, 0.8 + y0, -0.6], -0.3, 0, 0.14, 0.1);
   }
   // arms: R holds the weapon, L balances, both react to the role
@@ -642,12 +1134,33 @@ function body(u, c, accent, pose, lift = 0) {
                     : walk * 0.8 - (far ? 0.6 : 0) + flail;
   let spread = r === 19 && s > 0 ? 1.15 : stunned ? 0.9 : 0.29,
     thick = r === 28 ? 0.2 : 0.15;
-  let hR = limb(c, -0.3, shoulders, 0.02, thick, 0.42, thick + 0.04, armR, -spread);
-  let hL = limb(c, 0.3, shoulders, 0.02, thick, 0.42, thick + 0.04, armL, spread);
+  let hR = limb(
+    c,
+    -0.3,
+    shoulders,
+    0.02,
+    thick,
+    0.42,
+    thick + 0.04,
+    armR,
+    -spread,
+  );
+  let hL = limb(
+    c,
+    0.3,
+    shoulders,
+    0.02,
+    thick,
+    0.42,
+    thick + 0.04,
+    armL,
+    spread,
+  );
   part(accent, ...hR, 0.15, 0.15, 0.15, 2);
   part(accent, ...hL, 0.15, 0.15, 0.15, 2);
   weapon(u, hR, armR, -spread, c, accent, pose);
-  if (r === 5 || r === 19 || r === 24 || r === 28) weapon(u, hL, armL, spread, c, accent, pose);
+  if (r === 5 || r === 19 || r === 24 || r === 28)
+    weapon(u, hL, armL, spread, c, accent, pose);
   if (r === 29) weapon(u, hL, armL, spread, c, accent, pose, true);
   if (r === 1) {
     part(accent, hL[0] + 0.04, hL[1] + 0.06, hL[2] + 0.12, 0.46, 0.54, 0.1, 8);
@@ -658,14 +1171,34 @@ function body(u, c, accent, pose, lift = 0) {
     // lance couched under the right arm
     const la = -1.0 + 0.25 * s;
     tool(gold, hR, la, -0.1, 0.12, 0.2, 0.2, 3, -0.05);
-    let tip = tool(u.f === 18 ? 0xd9d9d9 : gold, hR, la, -0.1, 1.7, 0.08, 0.08, 4, -0.4);
+    let tip = tool(
+      u.f === 18 ? 0xd9d9d9 : gold,
+      hR,
+      la,
+      -0.1,
+      1.7,
+      0.08,
+      0.08,
+      4,
+      -0.4,
+    );
     spike(u.f === 18 ? 0x37a04a : c, tip, la, -0.1, 0.42, 0.14);
   }
   if (r === 21) {
     let flicker = 0.08 + 0.05 * Math.abs(Math.sin(pose.t * 0.07 + u.id));
     part(0x3c3a48, 0, head + 0.68, 0.05, 0.5, 0.5, 0.5, 2);
     part(0xff7a2f, 0, head + 0.96, 0.05, 0.22, 0.2, 0.22, 3);
-    part(gold, 0, head + 1.12, 0.05, flicker, flicker, flicker, 1, pose.t * 0.02);
+    part(
+      gold,
+      0,
+      head + 1.12,
+      0.05,
+      flicker,
+      flicker,
+      flicker,
+      1,
+      pose.t * 0.02,
+    );
   }
   // head and face
   part(skin, 0, head - 0.2, 0, 0.12, 0.12, 0.12, 4);
@@ -678,34 +1211,97 @@ function body(u, c, accent, pose, lift = 0) {
   const style = roleHat[r] ?? (u.f === 16 ? u.look : u.f === 18 ? 4 : u.f % 4),
     bald = style === 6 || style === 9;
   if (!bald) part(c, 0, head + 0.19, -0.035, 0.406, 0.288, 0.36, 2);
-  if (r !== 16 && !bald && style !== 5 && style !== 3) part(accent, 0, head + 0.22, 0.19, 0.6, 0.08, 0.34, 8);
+  if (r !== 16 && !bald && style !== 5 && style !== 3)
+    part(accent, 0, head + 0.22, 0.19, 0.6, 0.08, 0.34, 8);
   let blink = (pose.t * 0.001 + u.id * 0.37) % 4 < 0.08 ? 0.03 : 1,
     hurt = pose.hit > 0.3 || stunned,
     cross = s > 0.3 || pose.act & 4;
   for (let i of [-1, 1]) {
     part(white, i * 0.142, head + 0.035, 0.27, 0.137, 0.15 * blink, 0.111, 2);
-    part(ink, i * 0.13, head + 0.045, 0.33, hurt ? 0.09 : 0.055, hurt ? 0.02 : 0.071 * blink, 0.035, hurt ? 0 : 2, 0, 0, hurt ? i * 0.6 : 0);
+    part(
+      ink,
+      i * 0.13,
+      head + 0.045,
+      0.33,
+      hurt ? 0.09 : 0.055,
+      hurt ? 0.02 : 0.071 * blink,
+      0.035,
+      hurt ? 0 : 2,
+      0,
+      0,
+      hurt ? i * 0.6 : 0,
+    );
     if (!hurt) part(white, i * 0.12, head + 0.07, 0.345, 0.02, 0.02, 0.01, 1);
-    part(ink, i * 0.14, head + 0.14, 0.3, 0.13, 0.028, 0.03, 0, 0, 0, cross ? -i * 0.35 : i * 0.1);
+    part(
+      ink,
+      i * 0.14,
+      head + 0.14,
+      0.3,
+      0.13,
+      0.028,
+      0.03,
+      0,
+      0,
+      0,
+      cross ? -i * 0.35 : i * 0.1,
+    );
   }
-  part(ink, 0, head - 0.13, 0.29, hurt || s > 0.5 ? 0.12 : 0.1, hurt || s > 0.5 ? 0.07 : 0.03, 0.04, hurt || s > 0.5 ? 2 : 0);
-  if (r === 29) part(0xd9d9d9, 0.03, head - 0.13, 0.36, 0.05, 0.05, 0.12, 4, Math.PI / 2);
+  part(
+    ink,
+    0,
+    head - 0.13,
+    0.29,
+    hurt || s > 0.5 ? 0.12 : 0.1,
+    hurt || s > 0.5 ? 0.07 : 0.03,
+    0.04,
+    hurt || s > 0.5 ? 2 : 0,
+  );
+  if (r === 29)
+    part(0xd9d9d9, 0.03, head - 0.13, 0.36, 0.05, 0.05, 0.12, 4, Math.PI / 2);
   if (r === 16) {
     part(ink, 0, head - 0.07, 0.16, 0.38, 0.14, 0.12, 8);
     for (let j = 0; j < 3; j++)
-      part(accent, Math.sin(pose.t * 0.012 + j) * 0.05, head + 0.2 - j * 0.04, -0.28 - j * 0.2, 0.12, 0.07, 0.22, 8);
+      part(
+        accent,
+        Math.sin(pose.t * 0.012 + j) * 0.05,
+        head + 0.2 - j * 0.04,
+        -0.28 - j * 0.2,
+        0.12,
+        0.07,
+        0.22,
+        8,
+      );
   }
   hat(style, head, c, accent, pose, r);
   // status effects
   if (stunned)
     for (let j = 0; j < 3; j++) {
       let a = pose.t * 0.008 + (j * Math.PI * 2) / 3;
-      part(gold, Math.cos(a) * 0.32, head + 0.55, Math.sin(a) * 0.32, 0.1, 0.1, 0.1, 1, a);
+      part(
+        gold,
+        Math.cos(a) * 0.32,
+        head + 0.55,
+        Math.sin(a) * 0.32,
+        0.1,
+        0.1,
+        0.1,
+        1,
+        a,
+      );
     }
   if (pose.act & 4)
     for (let j = 0; j < 2; j++) {
       let q = (pose.t * 0.002 + j * 0.5 + u.id * 0.3) % 1;
-      part(white, (j - 0.5) * 0.25, head + 0.4 + q * 0.6, -0.05, 0.12 * (1 - q), 0.12 * (1 - q), 0.12 * (1 - q), 2);
+      part(
+        white,
+        (j - 0.5) * 0.25,
+        head + 0.4 + q * 0.6,
+        -0.05,
+        0.12 * (1 - q),
+        0.12 * (1 - q),
+        0.12 * (1 - q),
+        2,
+      );
     }
 }
 function mount(u, c, accent, pose) {
@@ -726,7 +1322,19 @@ function mount(u, c, accent, pose) {
       for (let j of [-1, 1]) {
         let w = j > 0 ? 0.16 : 0.24;
         part(ink, i * 0.44, w, j * 0.4, w, 0.14, w, 4, g * 2, 0, Math.PI / 2);
-        part(gold, i * 0.5, w, j * 0.4, w * 0.45, 0.02, w * 0.45, 4, g * 2, 0, Math.PI / 2);
+        part(
+          gold,
+          i * 0.5,
+          w,
+          j * 0.4,
+          w * 0.45,
+          0.02,
+          w * 0.45,
+          4,
+          g * 2,
+          0,
+          Math.PI / 2,
+        );
       }
     return 0.25;
   }
@@ -741,15 +1349,45 @@ function mount(u, c, accent, pose) {
   part(coat, 0, 1.16 + bounce, 0.54, 0.26, 0.52, 0.28, 6, -0.55);
   part(coat, 0, 1.34 + bounce, 0.78, 0.26, 0.26, 0.46, 8, 0.2);
   part(shade(coat, 0.3, ink), 0, 1.27 + bounce, 0.99, 0.2, 0.16, 0.12, 2);
-  for (let j = 0; j < 4; j++) part(mane, 0, 1.4 + bounce - j * 0.08, 0.56 - j * 0.07, 0.07, 0.14, 0.1, 8, -0.55);
-  part(mane, 0, 0.95 + bounce, -0.62, 0.1, 0.46, 0.1, 6, 0.5 + run * Math.sin(g * 2) * 0.3);
+  for (let j = 0; j < 4; j++)
+    part(
+      mane,
+      0,
+      1.4 + bounce - j * 0.08,
+      0.56 - j * 0.07,
+      0.07,
+      0.14,
+      0.1,
+      8,
+      -0.55,
+    );
+  part(
+    mane,
+    0,
+    0.95 + bounce,
+    -0.62,
+    0.1,
+    0.46,
+    0.1,
+    6,
+    0.5 + run * Math.sin(g * 2) * 0.3,
+  );
   for (let i of [-1, 1]) {
     part(white, i * 0.12, 1.4 + bounce, 0.86, 0.06, 0.07, 0.06, 2);
     part(ink, i * 0.12, 1.41 + bounce, 0.89, 0.03, 0.04, 0.03, 2);
     part(coat, i * 0.09, 1.52 + bounce, 0.7, 0.05, 0.14, 0.05, 3);
     for (let j of [-1, 1]) {
       let sw = run * Math.sin(g + (i * j > 0 ? 0 : Math.PI)) * 0.8;
-      let hoof = limb(coat, i * 0.17, 0.66 + bounce, j * 0.4, 0.14, 0.55, 0.14, sw);
+      let hoof = limb(
+        coat,
+        i * 0.17,
+        0.66 + bounce,
+        j * 0.4,
+        0.14,
+        0.55,
+        0.14,
+        sw,
+      );
       part(ink, hoof[0], hoof[1] + 0.03, hoof[2], 0.15, 0.08, 0.17, 4);
     }
   }
@@ -759,16 +1397,51 @@ function siege(u, c, accent, pose) {
   const frameC = u.f === 18 ? 0xefe4cc : wood,
     roll = pose.phase * 1.4;
   part(frameC, 0, 0.32, 0, 0.82, 0.14, 1.2, 8);
-  for (let j of [-0.4, 0, 0.4]) part(shade(frameC, 0.2, ink), 0, 0.4, j, 0.84, 0.03, 0.08);
+  for (let j of [-0.4, 0, 0.4])
+    part(shade(frameC, 0.2, ink), 0, 0.4, j, 0.84, 0.03, 0.08);
   for (let i of [-1, 1]) {
     part(c, i * 0.42, 0.42, 0, 0.05, 0.22, 1.05, 8);
     part(frameC, i * 0.26, 0.8, -0.15, 0.1, 0.9, 0.1, 0, 0.12);
     part(frameC, i * 0.26, 0.62, 0.22, 0.08, 0.7, 0.08, 0, -0.5);
     for (let j of [-1, 1]) {
-      part(ink, i * 0.47, 0.22, j * 0.42, 0.22, 0.1, 0.22, 4, roll, 0, Math.PI / 2);
-      part(gold, i * 0.53, 0.22, j * 0.42, 0.07, 0.02, 0.07, 4, roll, 0, Math.PI / 2);
+      part(
+        ink,
+        i * 0.47,
+        0.22,
+        j * 0.42,
+        0.22,
+        0.1,
+        0.22,
+        4,
+        roll,
+        0,
+        Math.PI / 2,
+      );
+      part(
+        gold,
+        i * 0.53,
+        0.22,
+        j * 0.42,
+        0.07,
+        0.02,
+        0.07,
+        4,
+        roll,
+        0,
+        Math.PI / 2,
+      );
       for (let k = 0; k < 3; k++)
-        part(frameC, i * 0.52, 0.22, j * 0.42, 0.03, 0.4, 0.03, 0, roll + (k * Math.PI) / 3);
+        part(
+          frameC,
+          i * 0.52,
+          0.22,
+          j * 0.42,
+          0.03,
+          0.4,
+          0.03,
+          0,
+          roll + (k * Math.PI) / 3,
+        );
     }
   }
   part(ink, 0, 1.2, -0.12, 0.08, 0.62, 0.08, 4, 0, 0, Math.PI / 2);
@@ -777,12 +1450,41 @@ function siege(u, c, accent, pose) {
     rx = Math.PI - 0.75 + 1.35 * s;
   let tip = limb(frameC, 0, 1.2, -0.12, 0.1, 1.15, 0.1, rx, 0, 8, -0.25);
   let back = limb(frameC, 0, 1.2, -0.12, 0.08, 0.3, 0.08, rx + Math.PI, 0, 0);
-  part(u.f === 18 ? 0x56c8ff : 0x5f5a64, back[0], back[1] - 0.12, back[2], 0.3, 0.26, 0.26, 8);
+  part(
+    u.f === 18 ? 0x56c8ff : 0x5f5a64,
+    back[0],
+    back[1] - 0.12,
+    back[2],
+    0.3,
+    0.26,
+    0.26,
+    8,
+  );
   part(ink, tip[0], tip[1], tip[2], 0.3, 0.12, 0.3, 4, rx);
   if (s < 0.25)
-    part(u.f === 18 ? 0x56c8ff : 0x7b6f66, tip[0], tip[1] + 0.14, tip[2], 0.26, 0.26, 0.26, u.f === 18 ? 2 : 7);
+    part(
+      u.f === 18 ? 0x56c8ff : 0x7b6f66,
+      tip[0],
+      tip[1] + 0.14,
+      tip[2],
+      0.26,
+      0.26,
+      0.26,
+      u.f === 18 ? 2 : 7,
+    );
   part(ink, 0.3, 1.45, -0.5, 0.04, 0.7, 0.04, 4);
-  part(c, 0.48, 1.65, -0.5, 0.34, 0.24, 0.03, 0, 0, Math.sin(pose.t * 0.006) * 0.3);
+  part(
+    c,
+    0.48,
+    1.65,
+    -0.5,
+    0.34,
+    0.24,
+    0.03,
+    0,
+    0,
+    Math.sin(pose.t * 0.006) * 0.3,
+  );
   part(accent, 0, 0.42, 0.6, 0.6, 0.1, 0.06, 8);
 }
 function structure(u, c, pose) {
@@ -800,17 +1502,30 @@ function structure(u, c, pose) {
   if (r === 13 || r === 9 || r === 12) {
     part(c, 0, tall + 0.17, 0, 0.8, 0.89, 0.8, 3);
     for (let i of [-1, 1])
-      for (let j of [-1, 1]) part(gold, i * 0.4, tall * 0.92, j * 0.4, 0.14, 0.18, 0.14, 0);
+      for (let j of [-1, 1])
+        part(gold, i * 0.4, tall * 0.92, j * 0.4, 0.14, 0.18, 0.14, 0);
     part(gold, 0, tall + 0.7, 0, 0.08, 0.08, 0.08, 2);
   } else part(cream, 0, tall, 0, 0.38, 0.24, 0.38, 2);
   if (r === 9) part(gold, 0, tall * 0.72, 0, 0.3, 0.3, 0.3, 3, Math.PI);
   if (r === 10) {
     part(white, 0, 0.85, 0.5, 0.58, 0.15, 0.08);
     part(white, 0, 0.85, 0.5, 0.15, 0.58, 0.08);
-    part(0x69ff9e, 0, tall + 0.4 + Math.sin(pose.t * 0.004) * 0.08, 0, 0.2, 0.2, 0.2, 2);
+    part(
+      0x69ff9e,
+      0,
+      tall + 0.4 + Math.sin(pose.t * 0.004) * 0.08,
+      0,
+      0.2,
+      0.2,
+      0.2,
+      2,
+    );
   }
-  if (r === 14) part(0x9fe8ff, 0, tall + 0.3, 0, 0.25, 0.25, 0.25, 5, pose.t * 0.003);
-  if (r === 15) for (let j = 0; j < 3; j++) part(gold, 0, 0.22 + j * 0.09, 0.62, 0.22, 0.06, 0.22, 4);
+  if (r === 14)
+    part(0x9fe8ff, 0, tall + 0.3, 0, 0.25, 0.25, 0.25, 5, pose.t * 0.003);
+  if (r === 15)
+    for (let j = 0; j < 3; j++)
+      part(gold, 0, 0.22 + j * 0.09, 0.62, 0.22, 0.06, 0.22, 4);
 }
 const dull = new T.Color(),
   mixC = new T.Color();
@@ -823,9 +1538,12 @@ function actor(u, x, y, z, o) {
     team = o.team,
     act = o.act ?? 0;
   let c = o.flash ? white : o.corpse ? shade(colors[team], 0.45) : colors[team],
-    accent = o.corpse ? shade(accents[u.f] ?? gold, 0.45) : accents[u.f] ?? gold;
+    accent = o.corpse
+      ? shade(accents[u.f] ?? gold, 0.45)
+      : (accents[u.f] ?? gold);
   if (!o.flash && act & 16) c = shade(c, 0.55, ice);
-  if (!o.flash && act & 4) c = shade(c, 0.3 + 0.2 * Math.sin((o.t ?? 0) * 0.02), 0xff2a2a);
+  if (!o.flash && act & 4)
+    c = shade(c, 0.3 + 0.2 * Math.sin((o.t ?? 0) * 0.02), 0xff2a2a);
   frame(x, y, z, o.yaw ?? 0, o.pitch ?? 0, o.roll ?? 0, k);
   const pose = {
     phase: o.phase ?? 0,
@@ -847,13 +1565,47 @@ function actor(u, x, y, z, o) {
   if (act & 16)
     for (let j = 0; j < 4; j++) {
       let a = j * 1.57 + u.id;
-      part(ice, Math.cos(a) * 0.32, 0.12, Math.sin(a) * 0.32, 0.12, 0.3, 0.12, 3, 0, 0, Math.cos(a) * 0.3);
+      part(
+        ice,
+        Math.cos(a) * 0.32,
+        0.12,
+        Math.sin(a) * 0.32,
+        0.12,
+        0.3,
+        0.12,
+        3,
+        0,
+        0,
+        Math.cos(a) * 0.3,
+      );
     }
-  if (act & 32) part(0x7fe8ff, 0, 0.85, 0, 0.85, 1.05, 0.85, 2, 0, (o.t ?? 0) * 0.001, 0, glass);
+  if (act & 32)
+    part(
+      0x7fe8ff,
+      0,
+      0.85,
+      0,
+      0.85,
+      1.05,
+      0.85,
+      2,
+      0,
+      (o.t ?? 0) * 0.001,
+      0,
+      glass,
+    );
   if (o.show && o.hp > 0) {
     let yy = y + (u.r >= 8 && u.r < 16 ? 3 : u.r === 17 ? 2.7 : 2.18) * k;
     folk.put(ink, x, yy, z, 0.92, 0.105, 0.12);
-    folk.put(c, x - 0.44 * (1 - o.hp), yy + 0.038, z + 0.05, 0.88 * o.hp, 0.08, 0.115);
+    folk.put(
+      c,
+      x - 0.44 * (1 - o.hp),
+      yy + 0.038,
+      z + 0.05,
+      0.88 * o.hp,
+      0.08,
+      0.115,
+    );
   }
 }
 function fit() {
@@ -897,7 +1649,15 @@ const turn = (a, b) => {
   if (d < -Math.PI) d += Math.PI * 2;
   return d;
 };
-const throwPower = { 4: 1.1, 6: 0.9, 11: 1.4, 17: 1.7, 18: 1.3, 19: 0.85, 21: 1.9 };
+const throwPower = {
+  4: 1.1,
+  6: 0.9,
+  11: 1.4,
+  17: 1.7,
+  18: 1.3,
+  19: 0.85,
+  21: 1.9,
+};
 // Work out, once per battle, which way each fallen unit is thrown and how hard.
 function flings(film) {
   if (film.fling) return film.fling;
@@ -908,7 +1668,8 @@ function flings(film) {
     };
   for (let [tk, k, v] of film.events) {
     let me = at(v, tk);
-    if (k === -2 && arena.storm) {
+    if (!me) continue;
+    if (k === -2) {
       out[v] = { dx: Math.cos(v * 2.4), dz: Math.sin(v * 2.4), power: 1.3 };
       continue;
     }
@@ -916,7 +1677,7 @@ function flings(film) {
       out[v] = { drown: true, pit: k === -1 && !arena.river };
       continue;
     }
-    let them = at(k, tk),
+    let them = at(k, tk) || [film.all[k].x, film.all[k].z],
       dx = me[0] - them[0],
       dz = me[1] - them[1],
       len = Math.hypot(dx, dz) || 1,
@@ -956,7 +1717,8 @@ function effects(film, frame) {
         arc = 1.8 + Math.hypot(X - x, Z - z) * 0.38,
         y = 1.6 * (1 - u) + 0.3 + Math.sin(u * Math.PI) * arc;
       if (kind === 11) p(0x56c8ff, xx, y, zz, 0.3, 0.3, 0.3, 2);
-      else p(0x7b6f66, xx, y, zz, 0.34, 0.34, 0.34, 1, frame * 0.3, frame * 0.2);
+      else
+        p(0x7b6f66, xx, y, zz, 0.34, 0.34, 0.34, 1, frame * 0.3, frame * 0.2);
       p(0x425058, xx, 0.03 + elevation(theme, xx, zz), zz, 0.2, 0.01, 0.2, 4);
     } else if (kind === 6) {
       // lightning: a jagged line that flickers
@@ -967,14 +1729,28 @@ function effects(film, frame) {
         py = 1.3;
       for (let j = 1; j <= steps; j++) {
         let f = j / steps,
-          jit = j === steps ? 0 : Math.sin(at * 13.7 + j * 7.1 + Math.floor(frame)) * 0.35,
+          jit =
+            j === steps
+              ? 0
+              : Math.sin(at * 13.7 + j * 7.1 + Math.floor(frame)) * 0.35,
           nx = x + (X - x) * f + jit,
           nz = z + (Z - z) * f - jit * 0.5,
           ny = 1.3 - 0.4 * f + Math.cos(at + j * 3.3) * 0.25,
           len = Math.hypot(nx - px, nz - pz, ny - py),
           yaw = Math.atan2(-(nz - pz), nx - px),
           tilt = Math.asin((ny - py) / (len || 1));
-        p(j % 2 ? zap : white, (px + nx) / 2, (py + ny) / 2, (pz + nz) / 2, len, 0.07, 0.07, 0, tilt, yaw);
+        p(
+          j % 2 ? zap : white,
+          (px + nx) / 2,
+          (py + ny) / 2,
+          (pz + nz) / 2,
+          len,
+          0.07,
+          0.07,
+          0,
+          tilt,
+          yaw,
+        );
         px = nx;
         pz = nz;
         py = ny;
@@ -987,20 +1763,50 @@ function effects(film, frame) {
       let r = 0.4 + 1.5 * Math.sqrt(u);
       if (!wet && u < 0.55) {
         let w = r * (1 - u) * 0.9;
-        p(u < 0.25 ? 0xfff1a8 : 0xff8a2c, X, y + 0.45 + u * 0.6, Z, w, w, w, 2, frame * 0.1);
+        p(
+          u < 0.25 ? 0xfff1a8 : 0xff8a2c,
+          X,
+          y + 0.45 + u * 0.6,
+          Z,
+          w,
+          w,
+          w,
+          2,
+          frame * 0.1,
+        );
       }
       if (!wet)
         for (let j = 0; j < 4; j++) {
           let a = j * 1.57 + at,
             puff = 0.35 * Math.sin(u * Math.PI);
-          p(j % 2 ? 0x8f8796 : 0xb3acb8, X + Math.cos(a) * r * 0.45, y + 0.5 + u * 1.8 + j * 0.15, Z + Math.sin(a) * r * 0.45, puff, puff, puff, 2, a);
+          p(
+            j % 2 ? 0x8f8796 : 0xb3acb8,
+            X + Math.cos(a) * r * 0.45,
+            y + 0.5 + u * 1.8 + j * 0.15,
+            Z + Math.sin(a) * r * 0.45,
+            puff,
+            puff,
+            puff,
+            2,
+            a,
+          );
         }
       p(wet ? 0x7fd6ff : 0x5c5560, X, y + 0.012, Z, r * 0.7, 0.006, r * 0.7, 4);
       for (let j = 0; j < 12; j++) {
         let a = j * 0.5236 + at,
           d = r * (0.8 + (j % 3) * 0.2),
           h = Math.sin(u * Math.PI) * (wet ? 1.6 : 1.2) * (1 + (j % 2));
-        p(wet ? (j % 2 ? white : 0x56c8ff) : j % 3 ? 0xff6a2a : gold, X + Math.cos(a) * d, y + 0.2 + h, Z + Math.sin(a) * d, 0.16 * (1 - u * 0.6), 0.16 * (1 - u * 0.6), 0.16 * (1 - u * 0.6), 1, frame * 0.4 + j);
+        p(
+          wet ? (j % 2 ? white : 0x56c8ff) : j % 3 ? 0xff6a2a : gold,
+          X + Math.cos(a) * d,
+          y + 0.2 + h,
+          Z + Math.sin(a) * d,
+          0.16 * (1 - u * 0.6),
+          0.16 * (1 - u * 0.6),
+          0.16 * (1 - u * 0.6),
+          1,
+          frame * 0.4 + j,
+        );
       }
     } else if (kind === 8 || kind === 9 || kind === 10) {
       // shock rings for leap landings, charge impacts and whirlwinds
@@ -1010,19 +1816,51 @@ function effects(film, frame) {
       if (kind === 9) shake += (1 - u) * 0.35;
       for (let j = 0; j < n; j++) {
         let a = (j / n) * Math.PI * 2 + (kind === 10 ? -u * 6 : 0);
-        p(kind === 9 ? (j % 2 ? gold : white) : kind === 10 ? white : 0xf2e6c9, x + Math.cos(a) * r, y + (kind === 10 ? 0.9 : 0.12), z + Math.sin(a) * r, 0.15 * (1 - u), (kind === 10 ? 0.06 : 0.15) * (1 - u) + 0.01, 0.15 * (1 - u) + (kind === 10 ? 0.25 : 0), kind === 10 ? 0 : 1, 0, -a);
+        p(
+          kind === 9 ? (j % 2 ? gold : white) : kind === 10 ? white : 0xf2e6c9,
+          x + Math.cos(a) * r,
+          y + (kind === 10 ? 0.9 : 0.12),
+          z + Math.sin(a) * r,
+          0.15 * (1 - u),
+          (kind === 10 ? 0.06 : 0.15) * (1 - u) + 0.01,
+          0.15 * (1 - u) + (kind === 10 ? 0.25 : 0),
+          kind === 10 ? 0 : 1,
+          0,
+          -a,
+        );
       }
       if (kind === 9)
         for (let j = 0; j < 6; j++) {
           let a = j * 1.047 + at;
-          p(gold, X + Math.cos(a) * 0.6 * u, 1.2 + u * 0.4, Z + Math.sin(a) * 0.6 * u, 0.14, 0.5 * (1 - u), 0.14, 3, 0, -a, Math.PI / 2);
+          p(
+            gold,
+            X + Math.cos(a) * 0.6 * u,
+            1.2 + u * 0.4,
+            Z + Math.sin(a) * 0.6 * u,
+            0.14,
+            0.5 * (1 - u),
+            0.14,
+            3,
+            0,
+            -a,
+            Math.PI / 2,
+          );
         }
     } else if (kind >= 14) {
       fancy(kind, at, x, z, X, Z, u, age, frame);
     } else {
       let xx = x + (X - x) * u,
         zz = z + (Z - z) * u;
-      p(kind === 3 ? 0x69ff9e : kind === 2 ? gold : colors[k], xx, 1.1 + Math.sin(u * Math.PI) + elevation(theme, xx, zz), zz, 0.15, 0.15, 0.15, 1);
+      p(
+        kind === 3 ? 0x69ff9e : kind === 2 ? gold : colors[k],
+        xx,
+        1.1 + Math.sin(u * Math.PI) + elevation(theme, xx, zz),
+        zz,
+        0.15,
+        0.15,
+        0.15,
+        1,
+      );
     }
   }
   shake = Math.min(0.7, shake);
@@ -1041,14 +1879,44 @@ function fancy(kind, at, x, z, X, Z, u, age, frame) {
     p(ice, xx, 1.1 + y0, zz, 0.12, 0.42, 0.12, 3, -Math.PI / 2, yaw);
     for (let j = 1; j < 4; j++) {
       let q = Math.max(0, u - j * 0.08);
-      p(white, lerp(x, X) - (X - x) * j * 0.08, 1.1 + y0, lerp(z, Z) - (Z - z) * j * 0.08, 0.07 * (1 - j / 4), 0.07 * (1 - j / 4), 0.07 * (1 - j / 4), 1, frame + j);
+      p(
+        white,
+        lerp(x, X) - (X - x) * j * 0.08,
+        1.1 + y0,
+        lerp(z, Z) - (Z - z) * j * 0.08,
+        0.07 * (1 - j / 4),
+        0.07 * (1 - j / 4),
+        0.07 * (1 - j / 4),
+        1,
+        frame + j,
+      );
     }
-    if (u > 0.85) for (let j = 0; j < 6; j++) p(ice, X + Math.cos(j) * 0.4, 0.2, Z + Math.sin(j) * 0.4, 0.08, 0.3, 0.08, 3);
+    if (u > 0.85)
+      for (let j = 0; j < 6; j++)
+        p(
+          ice,
+          X + Math.cos(j) * 0.4,
+          0.2,
+          Z + Math.sin(j) * 0.4,
+          0.08,
+          0.3,
+          0.08,
+          3,
+        );
   } else if (kind === 15) {
     // shield blessing: a golden beam that swells into a bubble
     for (let j = 0; j < 6; j++) {
       let f = j / 6;
-      p(gold, x + (X - x) * f, 1.2 + Math.sin(f * Math.PI) * 0.6, z + (Z - z) * f, 0.08, 0.08, 0.08, 2);
+      p(
+        gold,
+        x + (X - x) * f,
+        1.2 + Math.sin(f * Math.PI) * 0.6,
+        z + (Z - z) * f,
+        0.08,
+        0.08,
+        0.08,
+        2,
+      );
     }
     g(0x7fe8ff, X, 0.9, Z, 0.4 + u * 0.6, 0.4 + u * 0.7, 0.4 + u * 0.6, 2);
   } else if (kind === 16) {
@@ -1056,9 +1924,27 @@ function fancy(kind, at, x, z, X, Z, u, age, frame) {
     for (let j = 0; j < 10; j++) {
       let a = j * 0.628 + at,
         r = 0.2 + u * 0.8;
-      p(j % 2 ? 0xb071ff : 0x4b1c7a, x + Math.cos(a) * r, 0.3 + u * 1.2 + (j % 3) * 0.2, z + Math.sin(a) * r, 0.2 * (1 - u), 0.2 * (1 - u), 0.2 * (1 - u), 2);
+      p(
+        j % 2 ? 0xb071ff : 0x4b1c7a,
+        x + Math.cos(a) * r,
+        0.3 + u * 1.2 + (j % 3) * 0.2,
+        z + Math.sin(a) * r,
+        0.2 * (1 - u),
+        0.2 * (1 - u),
+        0.2 * (1 - u),
+        2,
+      );
     }
-    g(0xb071ff, x, 0.8, z, 0.6 * (1 - u) + 0.1, 1.2 * (1 - u) + 0.1, 0.6 * (1 - u) + 0.1, 4);
+    g(
+      0xb071ff,
+      x,
+      0.8,
+      z,
+      0.6 * (1 - u) + 0.1,
+      1.2 * (1 - u) + 0.1,
+      0.6 * (1 - u) + 0.1,
+      4,
+    );
   } else if (kind === 17) {
     // yo-yo flies out on its string and back
     let f = u < 0.5 ? u * 2 : 2 - u * 2,
@@ -1066,7 +1952,8 @@ function fancy(kind, at, x, z, X, Z, u, age, frame) {
       zz = z + (Z - z) * f,
       len = Math.hypot(xx - x, zz - z),
       yaw = Math.atan2(-(zz - z), xx - x);
-    if (len > 0.05) p(white, (x + xx) / 2, 0.95, (z + zz) / 2, len, 0.02, 0.02, 0, 0, yaw);
+    if (len > 0.05)
+      p(white, (x + xx) / 2, 0.95, (z + zz) / 2, len, 0.02, 0.02, 0, 0, yaw);
     p(0xff5fa2, xx, 0.95, zz, 0.16, 0.16, 0.06, 4, 0, yaw, Math.PI / 2);
     p(gold, xx, 0.95, zz, 0.17, 0.17, 0.17, 5, frame, yaw);
   } else if (kind === 18) {
@@ -1074,13 +1961,34 @@ function fancy(kind, at, x, z, X, Z, u, age, frame) {
     for (let j = 0; j < 12; j++) {
       let a = j * 0.5236,
         r = 0.4 + u * 1.4;
-      p([0xff5fa2, 0x7de3ff, 0xffe066][j % 3], x + Math.cos(a) * r, 1 + Math.sin(u * Math.PI) * 0.8, z + Math.sin(a) * r, 0.12, 0.12, 0.12, 0, frame, a);
+      p(
+        [0xff5fa2, 0x7de3ff, 0xffe066][j % 3],
+        x + Math.cos(a) * r,
+        1 + Math.sin(u * Math.PI) * 0.8,
+        z + Math.sin(a) * r,
+        0.12,
+        0.12,
+        0.12,
+        0,
+        frame,
+        a,
+      );
     }
   } else if (kind === 19) {
     // stink bomb lob
     let xx = lerp(x, X),
       zz = lerp(z, Z);
-    p(0x6bbf3a, xx, 0.9 + Math.sin(u * Math.PI) * 1.8, zz, 0.2, 0.2, 0.2, 2, frame);
+    p(
+      0x6bbf3a,
+      xx,
+      0.9 + Math.sin(u * Math.PI) * 1.8,
+      zz,
+      0.2,
+      0.2,
+      0.2,
+      2,
+      frame,
+    );
   } else if (kind === 24) {
     // lingering poison cloud
     if (age < 5) return;
@@ -1088,16 +1996,45 @@ function fancy(kind, at, x, z, X, Z, u, age, frame) {
     for (let j = 0; j < 5; j++) {
       let a = j * 1.256 + frame * 0.03,
         r = 0.7 + 0.25 * Math.sin(frame * 0.05 + j);
-      g(j % 2 ? 0x8ddc4e : 0x5fae2e, x + Math.cos(a) * r * 0.8, 0.35 + (j % 3) * 0.25, z + Math.sin(a) * r * 0.8, r * fade, r * 0.7 * fade, r * fade, 2);
+      g(
+        j % 2 ? 0x8ddc4e : 0x5fae2e,
+        x + Math.cos(a) * r * 0.8,
+        0.35 + (j % 3) * 0.25,
+        z + Math.sin(a) * r * 0.8,
+        r * fade,
+        r * 0.7 * fade,
+        r * fade,
+        2,
+      );
     }
-    if (Math.floor(frame) % 3 === 0) p(0xb6ff7a, x + Math.sin(frame) * 0.8, 0.3 + (frame % 10) * 0.12, z + Math.cos(frame) * 0.8, 0.06, 0.06, 0.06, 1);
+    if (Math.floor(frame) % 3 === 0)
+      p(
+        0xb6ff7a,
+        x + Math.sin(frame) * 0.8,
+        0.3 + (frame % 10) * 0.12,
+        z + Math.cos(frame) * 0.8,
+        0.06,
+        0.06,
+        0.06,
+        1,
+      );
   } else if (kind === 20) {
     // stone giant stomp: cracked ring and flying rocks
     shake += (1 - u) * 0.5;
     for (let j = 0; j < 14; j++) {
       let a = (j / 14) * Math.PI * 2,
         r = 0.5 + u * 2.6;
-      p(stone, x + Math.cos(a) * r, y0 + 0.1 + Math.sin(u * Math.PI) * 0.9 * ((j % 3) / 2 + 0.3), z + Math.sin(a) * r, 0.2 * (1 - u * 0.5), 0.18 * (1 - u * 0.5), 0.2 * (1 - u * 0.5), 7, frame * 0.2 + j);
+      p(
+        stone,
+        x + Math.cos(a) * r,
+        y0 + 0.1 + Math.sin(u * Math.PI) * 0.9 * ((j % 3) / 2 + 0.3),
+        z + Math.sin(a) * r,
+        0.2 * (1 - u * 0.5),
+        0.18 * (1 - u * 0.5),
+        0.2 * (1 - u * 0.5),
+        7,
+        frame * 0.2 + j,
+      );
     }
     p(0x5c5560, x, y0 + 0.012, z, 0.8 + u * 2, 0.006, 0.8 + u * 2, 4);
   } else if (kind === 21) {
@@ -1111,7 +2048,8 @@ function fancy(kind, at, x, z, X, Z, u, age, frame) {
     // storm warning: a glowing target ring that tightens
     let r = 1.7 - u * 0.9;
     p(gold, x, y0 + 0.04, z, r, 0.25, r, 5);
-    if (Math.floor(frame) % 2) p(white, x, y0 + 0.03, z, r * 0.6, 0.02, r * 0.6, 4);
+    if (Math.floor(frame) % 2)
+      p(white, x, y0 + 0.03, z, r * 0.6, 0.02, r * 0.6, 4);
   } else if (kind === 23) {
     // lightning bolt from the sky
     shake += (1 - u) * 0.6;
@@ -1124,7 +2062,19 @@ function fancy(kind, at, x, z, X, Z, u, age, frame) {
         nz = z + (j === 7 ? 0 : Math.cos(at * 1.7 + j * 1.9) * 0.4),
         len = Math.hypot(nx - px, ny - py, nz - pz);
       tmpV.set(nx - px, ny - py, nz - pz).normalize();
-      p(u < 0.5 ? white : 0xd6f6ff, (px + nx) / 2, (py + ny) / 2, (pz + nz) / 2, 0.14 * (1 - u * 0.6), len, 0.14 * (1 - u * 0.6), 0, Math.atan2(-tmpV.x, tmpV.y), 0, Math.atan2(tmpV.z, tmpV.y));
+      p(
+        u < 0.5 ? white : 0xd6f6ff,
+        (px + nx) / 2,
+        (py + ny) / 2,
+        (pz + nz) / 2,
+        0.14 * (1 - u * 0.6),
+        len,
+        0.14 * (1 - u * 0.6),
+        0,
+        Math.atan2(-tmpV.x, tmpV.y),
+        0,
+        Math.atan2(tmpV.z, tmpV.y),
+      );
       px = nx;
       py = ny;
       pz = nz;
@@ -1132,7 +2082,16 @@ function fancy(kind, at, x, z, X, Z, u, age, frame) {
     p(0x3b3340, x, y0 + 0.012, z, 1.3, 0.006, 1.3, 4);
     for (let j = 0; j < 8; j++) {
       let a = j * 0.785;
-      p(gold, x + Math.cos(a) * u * 1.6, y0 + 0.2 + Math.sin(u * Math.PI), z + Math.sin(a) * u * 1.6, 0.1, 0.1, 0.1, 1);
+      p(
+        gold,
+        x + Math.cos(a) * u * 1.6,
+        y0 + 0.2 + Math.sin(u * Math.PI),
+        z + Math.sin(a) * u * 1.6,
+        0.1,
+        0.1,
+        0.1,
+        1,
+      );
     }
   }
 }
@@ -1148,7 +2107,11 @@ function weather(t) {
         y = 9 - ((t * 0.0012 + j * 0.37) % 9);
       p(white, x, y, z, 0.07, 0.07, 0.07, 1, j);
     }
-  if (k === 17 || k === 19)
+  if (
+    k === 17 ||
+    k === 19 ||
+    (active === "play" && k < 15 && t > 13500 && t < 23500 && quality === 1)
+  )
     for (let j = 0; j < 170; j++) {
       let x = ((j * 7.31) % 32) - 16,
         z = ((j * 3.77) % 18) - 9,
@@ -1161,13 +2124,32 @@ function weather(t) {
         z = ((j * 3.77) % 16) - 8,
         y = (t * 0.0015 + j * 0.29) % 6,
         f = 1 - y / 6;
-      p(j % 3 ? 0xff7a2f : gold, x + Math.sin(t * 0.002 + j) * 0.3, y, z, 0.07 * f, 0.07 * f, 0.07 * f, 1, j);
+      p(
+        j % 3 ? 0xff7a2f : gold,
+        x + Math.sin(t * 0.002 + j) * 0.3,
+        y,
+        z,
+        0.07 * f,
+        0.07 * f,
+        0.07 * f,
+        1,
+        j,
+      );
     }
   if (k === 20)
     for (let j = 0; j < 40; j++) {
       let glow = Math.max(0, Math.sin(t * 0.003 + j * 1.7));
       if (glow < 0.2) continue;
-      p(0xeaff6b, ((j * 7.31) % 28) - 14 + Math.sin(t * 0.0007 + j) * 0.8, 0.6 + ((j * 1.3) % 2.4) + Math.sin(t * 0.001 + j) * 0.3, ((j * 3.77) % 15) - 7.5, 0.06 * glow, 0.06 * glow, 0.06 * glow, 2);
+      p(
+        0xeaff6b,
+        ((j * 7.31) % 28) - 14 + Math.sin(t * 0.0007 + j) * 0.8,
+        0.6 + ((j * 1.3) % 2.4) + Math.sin(t * 0.001 + j) * 0.3,
+        ((j * 3.77) % 15) - 7.5,
+        0.06 * glow,
+        0.06 * glow,
+        0.06 * glow,
+        2,
+      );
     }
   if (k === 18)
     for (let j = 0; j < 30; j++) {
@@ -1178,9 +2160,229 @@ function weather(t) {
   if (k === 21)
     for (let j = 0; j < 30; j++) {
       let tw = 0.5 + 0.5 * Math.sin(t * 0.004 + j);
-      p(white, ((j * 7.31) % 36) - 18, 7 + ((j * 1.7) % 4), -10 - ((j * 2.3) % 5), 0.06 * tw, 0.06 * tw, 0.06 * tw, 1);
+      p(
+        white,
+        ((j * 7.31) % 36) - 18,
+        7 + ((j * 1.7) % 4),
+        -10 - ((j * 2.3) % 5),
+        0.06 * tw,
+        0.06 * tw,
+        0.06 * tw,
+        1,
+      );
     }
 }
+let damageKey = "",
+  lighting = -1;
+function scenery(f, t, opts, rows) {
+  let p = folk.put,
+    wave = t * 0.28;
+  let wreck = f.wreck.filter((e) => e.tick <= t),
+    broken = f.broken.filter((e) => e.tick <= t),
+    key = 100 * wreck.length + broken.length;
+  if (key !== damageKey) {
+    let save = [pan, tilt, zoom, focus];
+    ground(theme, "play", side, mode, wreck, broken);
+    [pan, tilt, zoom, focus] = save;
+    damageKey = key;
+  }
+  if (opts.light !== lighting) {
+    lighting = opts.light;
+    let mood = skies[theme];
+    document.body.style.background = [
+      mood?.[0] || "",
+      "linear-gradient(#5b3d86,#ff8c66,#ffda85)",
+      "radial-gradient(ellipse at bottom,#475d9b,#0a102b)",
+    ][lighting];
+    sun.color.set([mood?.[1] || 0xffebc8, 0xff915a, 0x99cbff][lighting]);
+    sun.intensity = [mood?.[2] || 2.2, 2.5, 1.25][lighting];
+    scene.children[0].intensity = [1.9, 1.5, 0.92][lighting];
+  }
+  for (let e of [...wreck, ...broken])
+    for (let j = 0; j < 13; j++) {
+      let q = Math.min(1, (t - e.tick) / 9),
+        r = j * 0.14 * q;
+      p(
+        j % 2 ? 0xaa6543 : 0xffcd80,
+        (e.x || 0) + Math.cos(j * 4) * r,
+        0.15 + Math.sin(q * Math.PI) * (1 + (j % 3)),
+        e.z + Math.sin(j * 4) * r,
+        0.16,
+        0.12,
+        0.21,
+        7,
+        q * j,
+      );
+    }
+  for (let k of [-1, 1])
+    for (let j = 0; j < 9; j++) {
+      p(
+        colors[+(k > 0)],
+        k * (15 + j * 0.19),
+        2.35,
+        Math.sin(wave - j * 0.55) * 0.22,
+        0.21,
+        1.22,
+        0.06,
+      );
+      if (j === 4)
+        p(
+          gold,
+          k * (15 + j * 0.19),
+          2.35,
+          Math.sin(wave - j * 0.55) * 0.22 + 0.05,
+          0.34,
+          0.34,
+          0.08,
+          0,
+          0.78,
+        );
+    }
+  if (quality === 1) {
+    for (let j = 0; j < 46; j++) {
+      let x = ((j * 7.87) % 29) - 14.5,
+        z = j % 2 ? 7.66 : -7.66;
+      p(
+        0x749447,
+        x,
+        0.16,
+        z,
+        0.09,
+        0.33,
+        0.1,
+        3,
+        Math.sin(j + wave * 0.45) * 0.4,
+      );
+      if (arena.river)
+        p(
+          0xb0f5fa,
+          Math.sin(j * 42) * 0.96,
+          -0.22,
+          ((j * 0.97 + t * 0.06) % 16) - 8,
+          0.16,
+          0.025,
+          0.055,
+        );
+      if (j < 14 && theme !== 21 && theme !== 16)
+        p(
+          0x639758,
+          x + Math.sin(wave * 0.4 + j) * 0.08,
+          1.95,
+          -8.5,
+          0.22,
+          0.41,
+          0.22,
+          1,
+          wave * 0.4 + j,
+        );
+    }
+    for (let [at, , , x, z, , k] of f.bursts)
+      if (t >= at && t - at < 42 && [7, 8, 9, 23].includes(k))
+        p(0x604538, x, elevation(theme, x, z) + 0.027, z, 0.65, 0.019, 0.65, 4);
+    for (let n of [4, 8, 12])
+      f.frames[Math.floor((t - n) / 2)]?.forEach(
+        ([x, z, hp, , , , face], j) => {
+          if (hp && j % 2 === 0 && rows[j]?.[0] !== x)
+            p(
+              0x887456,
+              x,
+              elevation(theme, x, z) + 0.022,
+              z,
+              0.087,
+              0.018,
+              0.17,
+              0,
+              0,
+              face,
+            );
+        },
+      );
+  }
+  for (let e of f.show) {
+    let age = t - e.tick;
+    if (age < 0 || age > 42 || e.kind < 0 || e.kind === undefined) continue;
+    let x = e.x,
+      z = e.z,
+      q = age / 24;
+    if (e.kind === 0)
+      for (let j = 0; j < 48; j++) {
+        let r = 0.25 + j * 0.038,
+          a = wave * 2 + j * 0.93;
+        p(
+          j % 3 ? 0xc4d8e3 : 0x7881a9,
+          x + r * Math.sin(a),
+          j * 0.09,
+          z + r * Math.cos(a),
+          0.34,
+          0.17,
+          0.33,
+          1,
+          a,
+        );
+      }
+    if (e.kind === 1) {
+      x += age * 1.4 - 3;
+      p(gold, x, 0.85, z, 4, 1.4, 1.65, 8);
+      for (let i = -1; i <= 1; i++) p(ink, x + i, 1.1, z, 0.77, 0.54, 1.69);
+      for (let i of [-1, 1])
+        p(ink, x + i, 0.39, z, 0.48, 1.86, 0.48, 4, 0, 0, 1.57);
+    }
+    if (e.kind === 2)
+      for (let j = 0; j < 38; j++)
+        p(
+          j % 2 ? gold : 0xff4932,
+          x + Math.sin(j) * q * 4,
+          6 * q * (1 - q) + (j % 3) * 0.4,
+          z + Math.cos(j) * q * 4,
+          0.22,
+          0.22,
+          0.22,
+          1,
+          wave,
+        );
+    if (e.kind === 3 && quality === 1)
+      for (let j = 0; j < 104; j++) {
+        let cx = ((j * 5.73 + age * 0.54) % 30) - 15,
+          cz = ((j * 4.57) % 15) - 7.5,
+          cy = 0.19 + Math.abs(Math.sin(age + j)) * 0.18;
+        p(white, cx, cy, cz, 0.19, 0.18, 0.16, 2);
+        p(red, cx + 0.08, cy + 0.17, cz, 0.062, 0.068, 0.062, 1);
+        p(gold, cx + 0.18, cy + 0.04, cz, 0.07, 0.05, 0.05, 1);
+      }
+    if (e.kind === 4)
+      for (let j = -14; j <= 14; j++)
+        p(
+          0x53caef,
+          j,
+          0.38 + 0.27 * Math.sin(wave + j),
+          age * 0.74 - 8,
+          1.12,
+          1.1,
+          1.43,
+          8,
+        );
+    if (e.kind === 5) {
+      p(0x8af9fd, x, 4.5, z, 1.3, 0.65, 1.3, 2);
+      p(ink, x, 4, z, 1.8, 0.3, 1.8, 2);
+      glass.put(0x9dfcb2, x, 2, z, 1.6, 4, 1.6, 3);
+    }
+    if (e.kind === 8)
+      p(0xffb838, x, elevation(theme, x, z) + 0.045, z, 1.7, 0.025, 1.7, 4);
+    if ((e.kind === 6 || e.kind === 7) && age < 15)
+      for (let j = 0; j < 24; j++)
+        p(
+          gold,
+          x + q * 9 * Math.sin((j * 6.283) / 24),
+          1,
+          z + q * 9 * Math.cos((j * 6.283) / 24),
+          0.12,
+          0.12,
+          0.12,
+          2,
+        );
+  }
+}
+
 export function draw(t, army, film, frame, opts = {}) {
   folk.clear();
   glass.clear();
@@ -1222,19 +2424,44 @@ export function draw(t, army, film, frame, opts = {}) {
     }
   } else if (active === "deploy") {
     for (let { army: a, team } of opts.teams || [{ army, team: side }]) {
-      let list = a.list.map(([n, x, z], id) => [spec(a, n), x * (team ? 1 : -1), z, id + team * 100]);
-      if (mode === 2) list.push([{ r: 13, f: 15, size: 1.5, id: 0 }, (team ? 1 : -1) * 14, 0, 900 + team]);
+      let list = a.list.map(([n, x, z], id) => [
+        spec(a, n),
+        x * (team ? 1 : -1),
+        z,
+        id + team * 100,
+      ]);
+      if (mode === 2)
+        list.push([
+          { r: 13, f: 15, size: 1.5, id: 0 },
+          (team ? 1 : -1) * 14,
+          0,
+          900 + team,
+        ]);
       idle(list, team, t, false);
     }
     if (opts.hover) {
       let [x, z] = opts.hover;
       folk.put(gold, x, 0.145, z, 0.94, 0.06, 0.94);
       if (opts.ghost && !opts.taken)
-        idle([[opts.ghost, x, z, 999]], opts.side ?? side, t, Math.floor(t / 300) % 2 === 0);
+        idle(
+          [[opts.ghost, x, z, 999]],
+          opts.side ?? side,
+          t,
+          Math.floor(t / 300) % 2 === 0,
+        );
       if (opts.reach)
         for (let j = 0; j < 36; j++) {
           let a = (j * Math.PI) / 18 + t * 0.0004;
-          folk.put(cream, x + opts.reach * Math.cos(a), 0.45, z + opts.reach * Math.sin(a), 0.064, 0.064, 0.064, 1);
+          folk.put(
+            cream,
+            x + opts.reach * Math.cos(a),
+            0.45,
+            z + opts.reach * Math.sin(a),
+            0.064,
+            0.064,
+            0.064,
+            1,
+          );
         }
     }
   } else if (film) {
@@ -1245,6 +2472,8 @@ export function draw(t, army, film, frame, opts = {}) {
       f = seq - i,
       fling = flings(film);
     latest = rows;
+    t = frame * 100;
+    scenery(film, frame, opts, rows);
     rows.forEach(([x, z, hp, dir, hit, strike, face, air, act], id) => {
       let u = film.all[id],
         b = next[id] || rows[id];
@@ -1252,11 +2481,29 @@ export function draw(t, army, film, frame, opts = {}) {
       z += (b[1] - z) * f;
       air += (b[7] - air) * f;
       face += turn(face, b[6]) * f;
+      let toss = u.throws?.find(
+        (o) => frame >= o.tick - 4 && frame < o.tick + 2,
+      );
+      if (toss && rows[toss.k]) {
+        let [gx, gz, , , , , heading] = rows[toss.k],
+          q = Math.min(
+            1,
+            (frame - toss.tick + 4) / 3,
+            (toss.tick + 2 - frame) / 2,
+          );
+        x += (gx + Math.sin(heading) * 0.7 - x) * q;
+        z += (gz + Math.cos(heading) * 0.7 - z) * q;
+        air += q * 1.15 * film.all[toss.k].size;
+      }
       let ground = elevation(theme, x, z),
         moving = b[0] !== rows[id][0] || b[1] !== rows[id][1],
         hitPulse = Math.max(0, 1 - (frame - hit) / 3),
         swing = Math.max(0, 1 - (frame - strike) / (u.r === 18 ? 10 : 4)),
-        speed = u.speed * (act & 2 ? 2.4 : 1) * (act & 16 ? 0.4 : 1) * (act & 4 ? 1.5 : 1);
+        speed =
+          u.speed *
+          (act & 2 ? 2.4 : 1) *
+          (act & 16 ? 0.4 : 1) *
+          (act & 4 ? 1.5 : 1);
       if (!hp) {
         let gone = Math.max(0, frame - (u.dead ?? frame)),
           info = fling[id];
@@ -1295,10 +2542,26 @@ export function draw(t, army, film, frame, opts = {}) {
           dx = info?.dx ?? -Math.sin(face),
           dz = info?.dz ?? -Math.cos(face),
           spins = power > 1.25 ? Math.PI * 2 : 0;
+        let slope = elevation(theme, x, z);
+        if (slope > 0.1) {
+          z += Math.sign(z - 3 || 1) * slope * 2 * d;
+          spins += 6;
+        }
         x += dx * power * 1.9 * e;
         z += dz * power * 1.9 * e;
-        let y = elevation(theme, x, z) + Math.sin(Math.min(1, gone / 10) * Math.PI) * power * 1.5;
-        folk.put(0x425058, x, elevation(theme, x, z) + 0.025, z, 0.42 * u.size, 0.018, 0.33 * u.size, 4);
+        let y =
+          elevation(theme, x, z) +
+          Math.sin(Math.min(1, gone / 10) * Math.PI) * power * 1.5;
+        folk.put(
+          0x425058,
+          x,
+          elevation(theme, x, z) + 0.025,
+          z,
+          0.42 * u.size,
+          0.018,
+          0.33 * u.size,
+          4,
+        );
         actor(u, x, y + 0.08 + 0.2 * e * u.size, z, {
           team: u.i,
           yaw: Math.atan2(-dx, -dz),
@@ -1311,44 +2574,108 @@ export function draw(t, army, film, frame, opts = {}) {
         });
         return;
       }
+      let party =
+        u.cheers?.some((tk) => frame >= tk && frame < tk + 9) ||
+        (frame > film.result.tick - 6 && film.result.winner === u.i);
+      if (!party && hp < u.max * 0.22 && u.speed) {
+        swing = 0.65 + 0.3 * Math.sin(frame + id);
+        face += 0.28 * Math.sin(frame * 1.7);
+      }
+      if (party) swing = 0.85 + 0.15 * Math.cos(frame);
       let lift = air > 0.02 ? air : 0;
-      folk.put(0x425058, x, ground + 0.025, z, (0.33 * u.size * (u.r === 17 || u.r === 18 ? 1.8 : 1)) / (1 + lift * 0.4), 0.018, (0.29 * u.size * (u.r === 17 || u.r === 18 ? 2.4 : 1)) / (1 + lift * 0.4), 4);
-      if (moving && !lift && (act & 2 || act & 4 || u.speed >= 2.5 || u.r === 17))
+      folk.put(
+        0x425058,
+        x,
+        ground + 0.025,
+        z,
+        (0.33 * u.size * (u.r === 17 || u.r === 18 ? 1.8 : 1)) /
+          (1 + lift * 0.4),
+        0.018,
+        (0.29 * u.size * (u.r === 17 || u.r === 18 ? 2.4 : 1)) /
+          (1 + lift * 0.4),
+        4,
+      );
+      if (
+        moving &&
+        !lift &&
+        (act & 2 || act & 4 || u.speed >= 2.5 || u.r === 17)
+      )
         for (let j = 0; j < 2; j++) {
           let q = (frame * 0.12 * speed + id * 0.37 + j * 0.5) % 1,
             back = 0.35 + q * 0.9;
-          folk.put(u.f === 18 && u.r === 17 ? 0x6fcf5a : 0xeadfc7, x - Math.sin(face) * back * u.size, ground + 0.12 + q * 0.3, z - Math.cos(face) * back * u.size, 0.2 * (1 - q) * u.size, 0.2 * (1 - q) * u.size, 0.2 * (1 - q) * u.size, 1, q * 4);
+          folk.put(
+            u.f === 18 && u.r === 17 ? 0x6fcf5a : 0xeadfc7,
+            x - Math.sin(face) * back * u.size,
+            ground + 0.12 + q * 0.3,
+            z - Math.cos(face) * back * u.size,
+            0.2 * (1 - q) * u.size,
+            0.2 * (1 - q) * u.size,
+            0.2 * (1 - q) * u.size,
+            1,
+            q * 4,
+          );
         }
       let spin = u.r === 19 && swing > 0 ? (1 - swing) * Math.PI * 2 : 0,
         knocked = !(act & 1) && lift > 0.15,
         dizzy = act & 8 ? Math.sin(t * 0.012 + id) * 0.18 : 0;
-      actor(u, x, ground + 0.08 + lift + hitPulse * 0.12, z, {
-        team: u.i,
-        yaw: face + spin,
-        pitch:
-          (act & 1 ? 0.35 : knocked ? -Math.min(1.4, lift * 1.1) : 0) +
-          (moving ? (act & 2 ? 0.32 : 0.1) : 0) +
-          ([0, 1, 4, 5, 16, 17].includes(u.r) ? swing * 0.22 : -swing * 0.1) -
-          hitPulse * 0.22,
-        roll: (moving ? 0.07 * Math.sin(frame * speed * 0.62 + id) : 0) + dizzy,
-        phase: moving ? frame * speed * 0.62 + id : 0,
-        move: moving,
-        swing,
-        hit: hitPulse,
-        air: knocked ? lift : 0,
-        act,
-        t,
-        hp: hp / u.max,
-        show: opts.bars,
-        flash: frame - hit < 1.5,
-      });
+      actor(
+        u,
+        x,
+        ground +
+          0.08 +
+          lift +
+          (party ? 0.41 * Math.abs(Math.sin(frame * 0.59)) : 0) +
+          hitPulse * 0.12,
+        z,
+        {
+          team: u.i,
+          yaw: face + spin + (party ? 0.55 * Math.sin(frame) : 0),
+          pitch:
+            (act & 1 ? 0.35 : knocked ? -Math.min(1.4, lift * 1.1) : 0) +
+            (moving ? (act & 2 ? 0.32 : 0.1) : 0) +
+            ([0, 1, 4, 5, 16, 17].includes(u.r) ? swing * 0.22 : -swing * 0.1) -
+            hitPulse * 0.22,
+          roll:
+            (party ? 0.27 * Math.sin(frame) : 0) +
+            (knocked ? 0.7 * Math.sin(frame) : 0) +
+            (moving ? 0.07 * Math.sin(frame * speed * 0.62 + id) : 0) +
+            dizzy,
+          phase: moving ? frame * speed * 0.62 + id : 0,
+          move: moving,
+          swing,
+          hit: hitPulse,
+          air: knocked ? lift : 0,
+          act,
+          t,
+          hp: hp / u.max,
+          show: opts.bars,
+          flash: frame - hit < 1.5,
+        },
+      );
     });
     effects(film, frame);
     if (opts.camera === "Cinema") {
-      pan = Math.sin(frame * 0.013) * 0.38;
-      tilt = 0.69;
-      zoom = 1.16;
-      focus = [0, 0];
+      let e = opts.shot,
+        a = rows[e?.id],
+        q = e ? Math.min(1, (14 - Math.abs(frame - e.tick)) / 6) : 0;
+      q = q * q * (3 - 2 * q);
+      let intro = Math.max(0, 1 - frame / 20);
+      if (!e && frame > 20) {
+        let survivors = rows
+          .map((v, i) => (v[2] > 0 ? i : -1))
+          .filter((i) => i !== -1);
+        if (survivors.length <= 4 && survivors.length) {
+          a = rows[survivors[0]];
+          q = 0.45;
+        }
+      }
+      pan = Math.sin(frame * 0.013) * 0.36 + intro * 0.55;
+      tilt = 0.75 - q * 0.31 - intro * 0.36;
+      zoom = 1.06 + q * 1.48 + intro * 0.21;
+      focus = [
+        q * (a?.[0] ?? e?.x ?? 0),
+        q * ((a?.[1] ?? e?.z ?? 0) - (a?.[7] || 0) * 0.8),
+      ];
     }
     if (opts.camera === "Follow" || opts.camera === "POV") {
       let a = rows[opts.follow] || rows[0],

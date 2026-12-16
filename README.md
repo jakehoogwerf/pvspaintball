@@ -10,6 +10,16 @@ A silent 3D auto battler for two teachers. Use Chrome or Edge with WebGL 2. Try 
 4. Drag to orbit in Free camera, Shift-drag to pan and scroll to zoom. Space pauses and the arrow keys skip three seconds.
 
 Skirmish and Siege support rematches. League is first to three wins. Conquest assigns the next contested district automatically. Own 13 of 24 districts or lead after 24 rounds. Online results and campaigns persist in Supabase. Drafts, saved squads and your custom recruit are local to this browser. Solo series end when you leave.
+## Cinema and Chaos Mode
+
+Choose one modifier at room creation and optionally enable Chaos Mode. A random seed stored in the room keeps the surprises consistent for both teachers. Blue deploys a single mobile unit in One giant vs army. Unlimited budget keeps the 80-piece limit. Standard rules leave random events off. Existing campaigns keep their previous simulation rules.
+
+Watch in Cinema for automatic camera moves and slow motion at 1×. Click the lighting button to cycle day, sunset and night. Comma and period step through recorded frames. Studio pauses the match to inspect unit history, bookmark a moment or copy a link for the other signed-in player. Online bookmarks stay in this browser. Solo bookmarks last for the current replay. Highlights plays up to five short clips in the game. Awards and Best moment are on the results screen.
+
+New Staffroom recruits include the Substitute Teacher, Kindergarten Teacher, IT Technician, Deputy Principal, Canteen Lady, Librarian and Union Rep. Terrain damage depends on where units fall. Bridges retain at least one crossing. Laptop mode skips dynamic shadows and extra scenery.
+
+Run node wars/chaos.test.js to compare 104 replay and server simulations.
+
 
 ## Sandbox update · Warband and Science Fair
 

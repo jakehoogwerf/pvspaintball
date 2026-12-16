@@ -61,7 +61,18 @@ Deno.serve(async (req) => {
       let { mode, map, budget, manual } = settings;
       if (!Number.isInteger(mode) || !Number.isInteger(map))
         throw Error("Choose a mode and arena");
-      return reply(await rpc(op, { state: state(mode, map, budget, manual) }));
+      return reply(
+        await rpc(op, {
+          state: state(
+            mode,
+            map,
+            budget,
+            manual,
+            settings.rule,
+            settings.chaos,
+          ),
+        }),
+      );
     }
     let room = await rpc(op === "submit" ? "get" : op);
     if (op === "submit")

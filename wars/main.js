@@ -1,3 +1,5 @@
+import { direct } from "./reel.js";
+import { rules } from "./engine.js";
 import { api } from "./api.js";
 import {
   battle,
@@ -240,6 +242,8 @@ const fresh = () => ({
   custom: JSON.parse(local[key("custom")] || "null") || customDefault,
 });
 function home() {
+  if (!deep && location.hash.startsWith("#watch-"))
+    window.history.replaceState(null, "", location.pathname + location.search);
   go("home");
   room = null;
   film = null;
@@ -266,7 +270,7 @@ function home() {
 function guide() {
   pop(
     "Your first battle",
-    "<div class=mode><b>1 &nbsp; Enter a room</b><p>Sign in with your paintball key or create a profile. Host a room and share its code privately. Either teacher can deploy first.</p><b>2 &nbsp; Build an army</b><p>Your half is highlighted by your team colour. Pick a faction, then click or drag to place a squad. Right-click removes pieces. Try Auto-fill for a starter army.</p><b>3 &nbsp; Lock in</b><p>Each submission is final. Wait for confirmation before closing. The second submission triggers the battle. Open My battles anytime to watch it.</p></div><p>Hold position lasts 20 seconds. Guard stays near its starting point for 14 seconds. Command powers trigger at your chosen time. If time expires, surviving combat health breaks ties. Buildings other than keeps and recruitment halls need active fighters to stay in play.</p>" +
+    "<p>Try Chaos Mode for surprise events, or pick one modifier. Watch in Cinema for slow-motion close-ups. Use ‹ and › to step through the action, Studio to inspect or bookmark, and Highlights for the best moments.</p><div class=mode><b>1 &nbsp; Enter a room</b><p>Sign in with your paintball key or create a profile. Host a room and share its code privately. Either teacher can deploy first.</p><b>2 &nbsp; Build an army</b><p>Your half is highlighted by your team colour. Pick a faction, then click or drag to place a squad. Right-click removes pieces. Try Auto-fill for a starter army.</p><b>3 &nbsp; Lock in</b><p>Each submission is final. Wait for confirmation before closing. The second submission triggers the battle. Open My battles anytime to watch it.</p></div><p>Hold position lasts 20 seconds. Guard stays near its starting point for 14 seconds. Command powers trigger at your chosen time. If time expires, surviving combat health breaks ties. Buildings other than keeps and recruitment halls need active fighters to stay in play.</p>" +
       btn("Try the sandbox", "configure(true)", "primary"),
   );
 }
@@ -461,12 +465,27 @@ function configure(solo) {
       ) +
       "</label><label>Command" +
       select("manual", ["Hands off", "Scheduled powers"], +s.manual) +
+      "</label><label>Modifier" +
+      select("rule", rules, s.rule || 0, "changeMode(" + solo + ")") +
+      "</label><label>Battle events" +
+      select(
+        "chaos",
+        ["Off", "Chaos Mode"],
+        +!!s.chaos,
+        "changeMode(" + solo + ")",
+      ) +
       "</label></div><div class=mode><b>" +
+      (s.rule === 11
+        ? "Blue’s first mobile unit becomes a giant. Red brings a full army.<br>"
+        : "") +
+      (s.chaos ? "A surprise event every 6.8 seconds.<br>" : "") +
       modes[s.mode] +
       "</b><p>" +
       descriptions[s.mode] +
       "</p>" +
-      (mapNote(s.map) ? "<p><b>" + maps[s.map] + "</b> · " + mapNote(s.map) + "</p>" : "") +
+      (mapNote(s.map)
+        ? "<p><b>" + maps[s.map] + "</b> · " + mapNote(s.map) + "</p>"
+        : "") +
       "</div><p>" +
       (solo
         ? "Experiment against a computer opponent. Results stay on this device for this session."
@@ -484,6 +503,8 @@ function updateSettings() {
     mode: +$("mode").value,
     map: +$("map").value,
     budget: [1000, 1800, 3000, 5000][+$("budget").value],
+    rule: +$("rule").value,
+    chaos: !!+$("chaos").value,
     manual: !!+$("manual").value,
   };
 }
@@ -498,7 +519,7 @@ async function createRoom(solo) {
     let { mode, map, budget, manual } = settings;
     accept({
       solo: true,
-      state: state(mode, map, budget, manual),
+      state: state(mode, map, budget, manual, settings.rule, settings.chaos),
       turn: 1,
       latest: 1,
       code: "SOLO",
@@ -570,6 +591,13 @@ function poll() {
   );
 }
 function rival() {
+  return (
+    (room.state.rule ? rules[room.state.rule] + " · " : "") +
+    (room.state.chaos ? "Chaos · " : "") +
+    opponent()
+  );
+}
+function opponent() {
   if (room.solo)
     return teams?.[1].list.length
       ? "Red · " + teams[1].list.length + " placed by you"
@@ -649,7 +677,9 @@ function planner() {
     " · " +
     (team ? "Deploy on red →" : "← Deploy on blue") +
     "</span>" +
-    (mapNote(s.map) ? "<span class=status>" + mapNote(s.map) : "<span hidden>") +
+    (mapNote(s.map)
+      ? "<span class=status>" + mapNote(s.map)
+      : "<span hidden>") +
     "</span><span class=status>Drag to place · Right-click to remove</span></div><div class=dock><nav id=nav></nav><div id=cards class=cards></div><div class=action><div><span class=total id=budget></span><small id=count></small></div><p id=detail></p><div class=row>" +
     btn("Auto-fill", "autoFill()") +
     btn("Orders", "ordersBox()") +
@@ -677,8 +707,9 @@ function tabs() {
     list.splice(
       0,
       0,
-      ["Mythic <sup>new</sup>", 19],
-      ["Playground <sup>new</sup>", 20],
+      ["Staffroom", 21],
+      ["Mythic", 19],
+      ["Playground", 20],
       ["Warband", 17],
       ["Science Fair", 18],
     );
@@ -765,13 +796,30 @@ function eraseMode() {
 function updateArmy() {
   let s = room.state,
     remaining = funds(s, team) - cost(army);
-  $("budget").textContent = "◆ " + remaining + " left";
+  $("budget").textContent =
+    s.rule === 9 ? "◆ Unlimited" : "◆ " + remaining + " left";
   $("count").textContent =
-    army.list.length + " / 80 pieces · " + funds(s, team) + " budget";
+    army.list.length +
+    (s.rule === 11 && !team
+      ? " / 1 giant"
+      : s.rule === 9
+        ? " / 80 pieces"
+        : " / 80 pieces · " + funds(s, team) + " budget");
   let u = spec(army, selected);
   $("detail").textContent = erasing
     ? "Erase mode · select a unit to return"
-    : stats(u) + (tips[u.r] ? " · " + tips[u.r] : "");
+    : ({
+        "Substitute Teacher": "Occasionally runs the wrong way",
+        "Kindergarten Teacher": "Summons tiny helpers",
+        "IT Technician": "Reboots fallen Future units",
+        "Deputy Principal": "Sends one rival to detention",
+        "Canteen Lady": "Leaves slippery lunch spills",
+        Librarian: "Delays nearby abilities",
+        "Union Rep": "Stops nearby teams for a meeting",
+        "PE Coach": "Sprints and celebrates KOs",
+        Principal: "Rallies nearby staff",
+        "Class Clown": "Distracts nearby rivals",
+      }[u.name] || stats(u)) + (tips[u.r] ? " · " + tips[u.r] : "");
   if ($("rival")) $("rival").textContent = rival();
   if (!room.solo) local[draft()] = JSON.stringify(army);
   dirty = true;
@@ -809,6 +857,8 @@ function switchTeam(i) {
   planner();
 }
 function mirrorTeam() {
+  if (room.state.rule === 11 && !team)
+    return notice("Choose a single mobile giant for Blue.");
   let from = teams[1 - team];
   if (!from.list.length) return notice("Place the other team first.");
   push();
@@ -822,6 +872,7 @@ function mirrorTeam() {
 }
 function add(a, n, x, z, o, i) {
   if (
+    (room.state.rule === 11 && !i && (a.list.length || !spec(a, n).speed)) ||
     a.list.length >= 80 ||
     x < 4 ||
     x > 14 ||
@@ -874,8 +925,7 @@ function place(x, z, remove) {
 }
 function fill(a, i) {
   let pool = Array.from({ length: 60 }, (_, n) => n);
-  if (extras())
-    for (let n = newUnits; n < units.length; n++) pool.push(n);
+  if (extras()) for (let n = newUnits; n < units.length; n++) pool.push(n);
   let offset = (room.turn * 11 + i * 19 + room.state.map) % pool.length;
   for (let j = 0; j < 160; j++) {
     let n = pool[(j * 7 + offset) % pool.length];
@@ -1226,20 +1276,35 @@ function replay() {
   playing = true;
   last = performance.now();
   speed = 1;
-  opts = { camera: "Free", follow: 0, bars: false };
+  direct(film, room.names);
+  let markKey = key("marks." + room.code + "." + room.turn);
+  opts = {
+    camera: "Cinema",
+    follow: 0,
+    bars: false,
+    light: 0,
+    key: markKey,
+    marks: room.solo ? [] : JSON.parse(local[markKey] || "[]"),
+  };
   ui.innerHTML =
     "<header><div class=row>" +
     btn("← Lobby", "home()") +
     roomID() +
     "</div>" +
     btn(modes[room.state.mode] + " · Round " + room.turn, "worldMap()") +
+    "<div class=row>" +
+    btn("Studio", "desk()") +
+    btn("Highlights", "cuts()") +
+    '<button id=light onclick="light()">Day</button>' +
     btn("Results →", "results()", "primary") +
-    "</header><div class=score><span class=blue>" +
+    "</div></header><div id=callout></div><div class=score><span class=blue>" +
     esc(room.names[0]) +
     "</span><b id=alive></b><span class=red>" +
     esc(room.names[1]) +
     "</span></div><div class=feed id=feed></div><div class=toolbar><div class=row>" +
     btn("↺", "restart()") +
+    btn("‹", "step(-1)") +
+    btn("›", "step(1)") +
     '<button id=toggle onclick="toggle()">Pause</button><b id=time></b><input aria-label="Replay time" type=range min=0 step=0.1 max=' +
     film.result.tick +
     ' id=seek oninput="seekTo(+this.value)">' +
@@ -1249,7 +1314,7 @@ function replay() {
       2,
       "setSpeed()",
     ) +
-    select("camera", cameras, 0, "setCamera()") +
+    select("camera", cameras, 1, "setCamera()") +
     select(
       "follow",
       film.all.map(
@@ -1261,6 +1326,10 @@ function replay() {
     btn("Health", "bars()") +
     btn("Reset", "freeView()") +
     "</div></div>";
+  if (deep && deep[1] === room.code && +deep[2] === room.turn) {
+    seekTo(+deep[3]);
+    deep = null;
+  }
 }
 function setSpeed() {
   speed = speeds[+$("speed").value];
@@ -1284,6 +1353,7 @@ function bars() {
   dirty = true;
 }
 function seekTo(t) {
+  opts.queue = null;
   playing = false;
   frame = Math.max(0, Math.min(t, film.result.tick));
   dirty = true;
@@ -1294,6 +1364,7 @@ function toggle() {
   dirty = true;
 }
 function restart() {
+  opts.queue = null;
   closeBox();
   frame = 0;
   playing = true;
@@ -1321,6 +1392,9 @@ function results() {
       " KOs</div>" +
       standings(room.next) +
       '<div class="row wrap">' +
+      btn("Awards", "awards()") +
+      btn("Best moment", "cuts(true)") +
+      btn("Highlights", "cuts()") +
       btn("Replay", "restart()") +
       btn("Series", "worldMap()") +
       btn("Lobby", "home()") +
@@ -1335,6 +1409,7 @@ function results() {
   );
 }
 function hud() {
+  directShot();
   let count = [0, 0];
   film.frames[
     frame >= film.result.tick
@@ -1370,7 +1445,18 @@ function animate(t) {
   last = t;
   if (document.hidden || (modal.open && !dirty)) return;
   if (phase === "play" && playing && !modal.open) {
-    frame += (dt * speed) / 100;
+    frame +=
+      ((dt * speed) / 100) *
+      (opts.camera === "Cinema" &&
+      speed === 1 &&
+      opts.shot &&
+      Math.abs(frame - opts.shot.tick) < 4
+        ? 0.38
+        : 1);
+    if (opts.queue && frame >= opts.stop) {
+      playCut();
+      return;
+    }
     if (frame >= film.result.tick) results();
     dirty = true;
   }
@@ -1456,6 +1542,7 @@ window.onkeydown = (e) => {
     e.shiftKey ? redoArmy() : undoArmy();
   }
   if (phase === "play") {
+    if (e.key === "," || e.key === ".") step(e.key === "," ? -1 : 1);
     if (e.code === "Space") {
       e.preventDefault();
       toggle();
@@ -1464,7 +1551,181 @@ window.onkeydown = (e) => {
       seekTo(frame + (e.key === "ArrowLeft" ? -30 : 30));
   }
 };
+let deep = /^#watch-([A-F0-9]{8})-(\d+)-(\d+)$/.exec(location.hash);
+function visit() {
+  if (!deep) return;
+  let goTo = () => openRoom(deep[1], false, +deep[2]);
+  if (!need(goTo)) goTo();
+}
+function cuts(single = false) {
+  closeBox();
+  $("camera").value = 1;
+  setCamera();
+  speed = 1;
+  $("speed").value = 2;
+  opts.queue = single ? [film.best] : [...film.cuts];
+  playCut();
+}
+function playCut() {
+  let c = opts.queue.shift();
+  if (!c) {
+    results();
+    return;
+  }
+  frame = Math.max(0, c.tick - 14);
+  opts.stop = Math.min(film.result.tick, c.tick + 13);
+  playing = true;
+  dirty = true;
+}
+function jump(t) {
+  closeBox();
+  seekTo(t);
+}
+function step(n) {
+  seekTo((n < 0 ? Math.ceil(frame / 2) - 1 : Math.floor(frame / 2) + 1) * 2);
+}
+function desk() {
+  playing = false;
+  dirty = true;
+  let a = film.all[opts.follow],
+    id = a.id;
+  const stamp = (t) => btn((t / 10).toFixed(1) + "s", "jump(" + t + ")");
+  let rows =
+    film.frames[Math.min(film.frames.length - 1, Math.floor(frame / 2))];
+  let log = film.hits
+    .filter(([, k, v]) => k === id || v === id)
+    .map(([t, k, v, d]) => [
+      t,
+      (k === id ? "+" + d + " to " : "−" + d + " from ") +
+        (film.all[k === id ? v : k]?.name || "the arena"),
+    ]);
+  for (let [t, k, v] of film.events)
+    if (k === id || v === id)
+      log.push([
+        t,
+        k === id
+          ? "KO · " + film.all[v].name
+          : "Eliminated by " + (film.all[k]?.name || "the arena"),
+      ]);
+  pop(
+    "Replay studio",
+    '<div class="row wrap">' +
+      btn("★ Bookmark", "markTime()") +
+      (room.solo ? "" : btn("Copy timestamp link", "shareTime()")) +
+      btn("Highlights", "cuts()") +
+      btn("Best moment", "cuts(true)") +
+      "</div><p>" +
+      opts.marks.map(stamp).join(" ") +
+      '</p><div class="mode">' +
+      select(
+        "inspect",
+        film.all.map(
+          (u, j) => (u.i ? "Red " : "Blue ") + (j + 1) + " · " + u.name,
+        ),
+        id,
+        "inspectUnit()",
+      ) +
+      " " +
+      btn("Follow", "closeBox();followUnit()") +
+      "<p>At " +
+      (frame / 10).toFixed(1) +
+      "s · " +
+      (rows[id]?.[2] ?? "Off field") +
+      " HP<br>Full battle · " +
+      a.damage +
+      " damage · " +
+      a.kills +
+      " KOs · " +
+      (a.airMiles || 0).toFixed(1) +
+      " m airborne</p></div><div class=history>" +
+      log
+        .sort((a, b) => a[0] - b[0])
+        .map(([t, msg]) => "<div>" + stamp(t) + " " + esc(msg) + "</div>")
+        .join("") +
+      "</div>" +
+      btn("Awards", "awards()"),
+  );
+}
+function inspectUnit() {
+  opts.follow = +$("inspect").value;
+  $("follow").value = opts.follow;
+  desk();
+}
+function markTime() {
+  opts.marks = [...new Set([...opts.marks, Math.round(frame)])].slice(-20);
+  if (!room.solo) local[opts.key] = JSON.stringify(opts.marks);
+  desk();
+}
+async function shareTime() {
+  await navigator.clipboard.writeText(
+    location.origin +
+      location.pathname +
+      "#watch-" +
+      room.code +
+      "-" +
+      room.turn +
+      "-" +
+      Math.round(frame),
+  );
+  notice("Link copied for your opponent. Sign in to open it.");
+}
+function awards() {
+  pop(
+    "Staff awards",
+    film.awards
+      .map(
+        ([title, a]) =>
+          '<div class="prize"><b>' +
+          title +
+          '</b><span class="' +
+          (a.i ? "red" : "blue") +
+          '">' +
+          esc(a.name) +
+          " #" +
+          (a.id + 1) +
+          "</span></div>",
+      )
+      .join("") +
+      btn("Results", "results()") +
+      " " +
+      btn("Highlights", "cuts()", "primary"),
+  );
+}
+function light() {
+  opts.light = (opts.light + 1) % 3;
+  $("light").textContent = ["Day", "Sunset", "Night"][opts.light];
+  dirty = true;
+}
+function directShot() {
+  let shot = film.cuts.find((c) => Math.abs(frame - c.tick) < 14);
+  opts.shot = shot;
+  let event =
+    shot && frame >= shot.tick
+      ? shot
+      : film.show.findLast((c) => frame >= c.tick && frame - c.tick < 15);
+  let line =
+    frame < 15
+      ? maps[room.state.map] +
+        " · " +
+        rules[film.rule] +
+        (room.state.chaos ? " · CHAOS" : "")
+      : event?.label || "";
+  if (opts.line !== line) {
+    $("callout").textContent = line;
+    opts.line = line;
+  }
+}
+
 Object.assign(window, {
+  desk,
+  inspectUnit,
+  markTime,
+  shareTime,
+  step,
+  light,
+  cuts,
+  jump,
+  awards,
   closeBox,
   home,
   account,
@@ -1526,5 +1787,9 @@ requestAnimationFrame(animate);
 if (local.pdToken)
   db("getUser").then((v) => {
     me = v;
-    if (phase === "home" && !modal.open) home();
+    if (phase === "home" && !modal.open) {
+      home();
+      visit();
+    }
   });
+else visit();

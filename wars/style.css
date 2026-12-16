@@ -694,3 +694,71 @@ body.play #stage {
 .action p {
   max-width: 52ch;
 }
+#ui > #callout {
+  position: absolute;
+  bottom: 135px;
+  left: 50%;
+  transform: translateX(-50%) rotate(-1deg);
+  pointer-events: none;
+  background: #ffdc54;
+  color: #19192f;
+  box-shadow: 4px 5px #201b3a;
+  border-radius: 8px;
+  padding: 10px 19px;
+  font-weight: 1000;
+  font-style: italic;
+  font-size: clamp(14px, 1.4vw, 23px);
+  text-align: center;
+}
+#callout:empty {
+  display: none;
+}
+.prize {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid #ffffff21;
+}
+.prize:last-of-type {
+  margin-bottom: 15px;
+}
+.history {
+  max-height: 28vh;
+  overflow: auto;
+  margin: 8px 0;
+}
+.history button {
+  padding: 5px;
+  margin: 3px;
+  color: var(--yellow);
+}
+.toolbar .row {
+  gap: 6px;
+}
+.toolbar select {
+  max-width: 16vw;
+}
+.toolbar input {
+  min-width: 60px;
+}
+.toolbar button {
+  padding: 10px;
+}
+.play header .row {
+  gap: 6px;
+}
+@media (max-width: 1100px) {
+  .play header button,
+  .toolbar button,
+  .toolbar select {
+    padding: 8px;
+    font-size: 12px;
+  }
+  .play header > button {
+    max-width: 150px;
+  }
+  .toolbar select {
+    max-width: 11vw;
+  }
+}
