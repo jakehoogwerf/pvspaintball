@@ -1,3 +1,5 @@
+import { cast } from "./sculpt.js";
+import { model } from "./models.js";
 import { edge } from "./engine.js";
 import * as T from "three";
 import { terrain, elevation, units, spec } from "./engine.js";
@@ -5,7 +7,7 @@ const canvas = document.querySelector("canvas"),
   renderer = new T.WebGLRenderer({
     canvas,
     alpha: true,
-    antialias: false,
+    antialias: true,
     powerPreference: "low-power",
   });
 const scene = new T.Scene(),
@@ -105,6 +107,9 @@ function batch(limit, material = mat, kinds = shapes) {
     },
   };
 }
+const characters = cast(scene, model),
+  roster = new Map(units.map((u, i) => [u.name, i]));
+let modelLevel = 1;
 const land = batch(4000),
   folk = batch(16000),
   glass = batch(600, glassMat);
@@ -1642,81 +1647,30 @@ function actor(u, x, y, z, o) {
   if (u.leader || u.boss || u.veteran >= 3)
     part(gold, 0, 2, 0, 0.34, 0.34, 0.34, 1, 0, (o.t || 0) * 0.004);
   if (u.squad) part(accent, 0, 1.92, 0, 0.26, 0.24, 0.26, 1);
-  if (quality < 0.5 && !u.boss && u.f !== 16 && u.speed) {
-    part(c, 0, 0.57, 0, 0.56, 0.82, 0.49);
-    part(cream, 0, 1.13, 0, 0.6, 0.55, 0.6);
-    part(accent, 0, 1.43, 0, 0.67, 0.17, 0.65);
-    for (let d of [-1, 1]) {
-      part(ink, d * 0.14, 1.17, 0.32, 0.08, 0.12, 0.04);
-      part(
-        c,
-        d * 0.34,
-        0.62,
-        0,
-        0.17,
-        0.54,
-        0.18,
-        0,
-        d * Math.sin(o.phase || 0) * 0.6,
-      );
+  const index =
+    u.f === 16 ? undefined : u.name === "Tiny helper" ? 4 : roster.get(u.name);
+  if (index !== undefined) {
+    if (!o.corpse && [25, 29, 35, 41, 51, 77].includes(index)) {
+      let lift =
+        (index === 77 ? 0.16 : 0.075) +
+        0.07 * Math.sin((o.t || 0) * 0.005 + (u.id || 0));
+      PM.elements[13] += lift * k;
     }
-    if (!o.show) return;
+    characters.render(index, modelLevel, PM, c, o, u.id || 0);
+  } else {
+    const pose = {
+      phase: o.phase ?? 0,
+      move: !!o.move,
+      swing: o.swing ?? 0,
+      hit: o.hit ?? 0,
+      air: o.air ?? 0,
+      act,
+      t: o.t ?? 0,
+      seat: false,
+    };
+    if (u.r === 13) structure(u, c, pose);
+    else body(u, c, accent, pose);
   }
-  const pose = {
-    phase: o.phase ?? 0,
-    move: !!o.move,
-    swing: o.swing ?? 0,
-    hit: o.hit ?? 0,
-    air: o.air ?? 0,
-    act,
-    t: o.t ?? 0,
-    seat: false,
-  };
-  if (u.boss === 5) {
-    part(gold, 0, 0.62, 0, 1.2, 0.92, 2.34, 8);
-    part(c, 0, 1.15, -0.15, 1.18, 0.52, 1.95, 8);
-    for (let j = -1; j <= 1; j++)
-      part(ink, 0, 1.12, j * 0.52 - 0.12, 1.21, 0.36, 0.4);
-    for (let d of [-1, 1]) {
-      part(white, d * 0.26, 0.83, 1.18, 0.18, 0.17, 0.08, 2);
-      for (let v of [-1, 1])
-        part(ink, d * 0.59, 0.25, v * 0.74, 0.32, 0.21, 0.32, 4, 0, 0, 1.57);
-    }
-  } else if (u.boss === 6) {
-    part(white, 0, 0.79, 0, 0.62, 0.62, 0.64, 2);
-    part(cream, 0, 1.34, 0.25, 0.4, 0.45, 0.4, 2);
-    part(red, 0, 1.78, 0.19, 0.12, 0.24, 0.27, 2);
-    part(gold, 0, 1.26, 0.68, 0.18, 0.35, 0.17, 3, 1.57);
-    for (let d of [-1, 1]) {
-      part(ink, d * 0.19, 1.42, 0.58, 0.055, 0.08, 0.05, 2);
-      part(
-        c,
-        d * 0.54,
-        0.86,
-        0,
-        0.2,
-        0.4,
-        0.4,
-        2,
-        0,
-        0,
-        d * Math.sin(pose.t * 0.01),
-      );
-      part(gold, d * 0.2, 0.24, 0, 0.1, 0.46, 0.13);
-    }
-  } else if (u.boss === 3) {
-    part(cream, 0, 0.77, 0, 1.12, 1.31, 0.89, 8);
-    part(c, 0, 1.47, 0, 1.2, 0.18, 0.96, 8);
-    part(ink, 0, 0.87, 0.46, 0.88, 0.22, 0.06);
-    part(white, 0, 0.86, 0.62 + pose.swing * 0.31, 0.76, 0.04, 0.45);
-    part(0x76f58a, 0.34, 1.17, 0.47, 0.1, 0.1, 0.03);
-  } else if (u.r >= 8 && u.r < 16) structure(u, c, pose);
-  else if (u.r === 18) siege(u, c, accent, pose);
-  else if (u.r === 17) {
-    let seat = mount(u, c, accent, pose);
-    pose.seat = true;
-    body(u, c, accent, pose, seat);
-  } else body(u, c, accent, pose);
   if (act & 16)
     for (let j = 0; j < 4; j++) {
       let a = j * 1.57 + u.id;
@@ -2738,6 +2692,19 @@ function scenery(f, t, opts, rows) {
 }
 
 export function draw(t, army, film, frame, opts = {}) {
+  characters.start();
+  modelLevel =
+    quality < 0.5
+      ? 0
+      : quality < 1
+        ? 1
+        : active === "play" && film?.all.length > 75
+          ? zoom > 1.75
+            ? 1
+            : 0
+          : active === "home" || zoom > 1.75
+            ? 2
+            : 1;
   folk.clear();
   glass.clear();
   shake = 0;
@@ -2747,20 +2714,20 @@ export function draw(t, army, film, frame, opts = {}) {
     pan = 0.13;
     const cast = [
       [2, 22],
-      [67, 68],
+      [39, 45],
       [69, 73],
-      [5, 71],
+      [35, 33],
       [72, 13],
     ];
     for (let i of [-1, 1]) {
-      let lead = units[i < 0 ? 2 : 22];
+      let lead = units[i < 0 ? 2 : 77];
       actor({ ...lead, id: i }, i * 1.85, 0.07, 1.2, {
         team: i < 0 ? 0 : 1,
         yaw: -i * 0.55,
         pitch: 0.06 * Math.sin(t * 0.003 + i),
         phase: t * 0.002,
         swing: Math.max(0, Math.sin(t * 0.003)) ** 3,
-        size: i < 0 ? 1.6 : 2.2,
+        size: i < 0 ? 1.42 : 2.15,
         t,
       });
       for (let j = 0; j < 4; j++) {
@@ -3056,6 +3023,7 @@ export function draw(t, army, film, frame, opts = {}) {
   fit();
   folk.flush();
   glass.flush();
+  characters.flush();
   renderer.render(scene, camera);
 }
 export function pick(e) {
